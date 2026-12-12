@@ -10,6 +10,7 @@ enum class MobileOrderFilter(val queryValue: String, val label: String) {
     OVERDUE("overdue", "Po terminie"),
     PROBLEMS("problems", "Problemy"),
     MESSAGES("messages", "Wiadomości"),
+    TRASH("trash", "Kosz"),
 }
 
 enum class MobileOrderUiTone {

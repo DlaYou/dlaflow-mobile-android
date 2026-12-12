@@ -202,6 +202,14 @@ class MainActivity : ComponentActivity() {
             executor = executor,
             postToMain = { action -> runOnUiThread(action) },
             onFeedback = ::handleOrdersFeedback,
+            onFolderChanged = ::refreshDashboardIfIdle,
+            onFolderChangeUnauthorized = { error ->
+                confirmRevokedSession(
+                    error = error,
+                    fallbackMessage = getString(R.string.orders_folder_change_failed_title),
+                    showNonAuthStatus = false,
+                )
+            },
             onUnauthorized = ::handleOrdersUnauthorized,
         )
     }
@@ -1488,6 +1496,11 @@ class MainActivity : ComponentActivity() {
             )
 
             OrdersAction.CloseDetail -> ordersCoordinator.closeDetail()
+            is OrdersAction.ChangeFolder -> ordersCoordinator.changeFolder(
+                token = currentSession.token,
+                orderId = action.orderId,
+                inTrash = action.inTrash,
+            )
             OrdersAction.Retry -> when (val route = ordersStateHolder.state.route) {
                 OrdersRoute.List -> ordersCoordinator.refreshList(currentSession.token, showFeedback = true)
                 is OrdersRoute.Detail -> ordersCoordinator.loadDetail(

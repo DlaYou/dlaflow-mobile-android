@@ -13,6 +13,7 @@ internal fun MobileOrdersPage.toOrdersListContent() = OrdersListContent(
     items = data.map(MobileOrderListItem::toOrdersListItem),
     total = total,
     nextOffset = nextOffset,
+    supportsTrash = supportsTrash,
 )
 internal fun MobileOrderListItem.toOrdersListItem() = OrdersListItem(
     id = id,
@@ -127,6 +128,9 @@ internal fun MobileOrderDetail.toOrderDetailContent() = OrderDetailContent(
     documentsCount = documents.size,
     internalNotesCount = internalNotes.size,
     statusHistoryCount = statusHistory.size,
+    inTrash = inTrash,
+    canChangeFolder = canChangeFolder,
+    folderOrderId = folderOrderId,
 )
 
 internal fun OrdersFilter.toMobileOrderFilter(): MobileOrderFilter = when (this) {
@@ -136,6 +140,7 @@ internal fun OrdersFilter.toMobileOrderFilter(): MobileOrderFilter = when (this)
     OrdersFilter.OVERDUE -> MobileOrderFilter.OVERDUE
     OrdersFilter.PROBLEMS -> MobileOrderFilter.PROBLEMS
     OrdersFilter.MESSAGES -> MobileOrderFilter.MESSAGES
+    OrdersFilter.TRASH -> MobileOrderFilter.TRASH
 }
 
 private fun MobileOrderAddress.toOrderAddress() = OrderAddress(
