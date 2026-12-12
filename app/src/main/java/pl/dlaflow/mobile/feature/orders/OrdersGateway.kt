@@ -10,6 +10,8 @@ internal interface OrdersGateway {
     ): OrdersListContent
 
     fun loadDetail(token: String, orderNumber: String): OrderDetailContent
+
+    fun changeFolder(token: String, orderId: String, inTrash: Boolean)
 }
 
 internal class MobileApiOrdersGateway(
@@ -28,4 +30,7 @@ internal class MobileApiOrdersGateway(
 
     override fun loadDetail(token: String, orderNumber: String): OrderDetailContent =
         clientProvider().getOrder(token, orderNumber).toOrderDetailContent()
+
+    override fun changeFolder(token: String, orderId: String, inTrash: Boolean) =
+        clientProvider().changeOrderFolder(token, orderId, inTrash)
 }

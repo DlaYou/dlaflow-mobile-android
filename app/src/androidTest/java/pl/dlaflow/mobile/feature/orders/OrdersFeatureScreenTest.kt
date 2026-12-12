@@ -89,6 +89,63 @@ class OrdersFeatureScreenTest {
         }
         composeRule.onNodeWithText("Problemy").assertDoesNotExist()
         composeRule.onNodeWithText("Wiadomości").assertDoesNotExist()
+        composeRule.onNodeWithText("Kosz").assertDoesNotExist()
+    }
+
+    @Test
+    fun trashFilterFitsAtLargeFontAndShowsTheEmptyTrashState() {
+        val actions = mutableListOf<OrdersAction>()
+        setOrders(
+            state = OrdersUiState(query = OrdersQuery(filter = OrdersFilter.TRASH), listState = DlaFlowUiState.Empty, supportsTrash = true),
+            actions = actions,
+            screenWidthDp = 360,
+            fontScale = 1.3f,
+            dark = true,
+        )
+
+        val trash = filterNode("Kosz").assertIsDisplayed()
+        trash.assertHeightIsAtLeast(48.dp)
+        val bounds = trash.fetchSemanticsNode().boundsInRoot
+        val viewport = composeRule.onNodeWithTag("orders_test_viewport").fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.left >= viewport.left && bounds.right <= viewport.right)
+        composeRule.onNodeWithText("Kosz jest pusty").assertIsDisplayed()
+        filterNode("Wszystkie").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(OrdersAction.FilterChanged(OrdersFilter.ALL)), actions) }
+    }
+
+    @Test
+    fun movingAnOrderRequiresConfirmationAndUsesTheFolderIdentifier() {
+        val actions = mutableListOf<OrdersAction>()
+        val detail = orderDetail("Nowe").copy(canChangeFolder = true, folderOrderId = "internal-order-id")
+        setOrders(
+            state = OrdersUiState(route = OrdersRoute.Detail(detail.orderNumber), detailState = DlaFlowUiState.Content(detail)),
+            actions = actions,
+            screenWidthDp = 412,
+        )
+
+        composeRule.onNodeWithText("Przenieś do kosza").performClick()
+        composeRule.onNodeWithText("Anuluj").performClick()
+        composeRule.runOnIdle { assertTrue(actions.isEmpty()) }
+        composeRule.onNodeWithText("Przenieś do kosza").performClick()
+        composeRule.onNodeWithText("Potwierdź").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(OrdersAction.ChangeFolder("internal-order-id", true)), actions) }
+    }
+
+    @Test
+    fun trashDetailOffersRestoreOnWideDarkDisplay() {
+        val actions = mutableListOf<OrdersAction>()
+        val detail = orderDetail("Nowe").copy(inTrash = true, canChangeFolder = true, folderOrderId = "internal-order-id")
+        setOrders(
+            state = OrdersUiState(route = OrdersRoute.Detail(detail.orderNumber), detailState = DlaFlowUiState.Content(detail)),
+            actions = actions,
+            screenWidthDp = 600,
+            dark = true,
+        )
+
+        composeRule.onNodeWithText("Przenieś do kosza").assertDoesNotExist()
+        composeRule.onNodeWithText("Przywróć zamówienie").performClick()
+        composeRule.onNodeWithText("Potwierdź").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(OrdersAction.ChangeFolder("internal-order-id", false)), actions) }
     }
 
     @Test
@@ -558,9 +615,10 @@ class OrdersFeatureScreenTest {
         fontScale: Float = 1f,
         screenWidthDp: Int? = null,
         leadLoadingContent: @Composable () -> Unit = {},
+        dark: Boolean = false,
     ) {
         composeRule.setContent {
-            DlaFlowTheme(dark = false) { colors ->
+            DlaFlowTheme(dark = dark) { colors ->
                 val density = LocalDensity.current
                 val configuration = Configuration(LocalConfiguration.current).apply {
                     screenWidthDp?.let { this.screenWidthDp = it }

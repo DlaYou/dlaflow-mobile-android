@@ -188,6 +188,7 @@ data class MobileOrdersPage(
     val nextOffset: Int?,
     val offset: Int,
     val total: Int,
+    val supportsTrash: Boolean = false,
 )
 
 data class MobileOrderCustomer(
@@ -333,6 +334,9 @@ data class MobileOrderDetail(
     val statusTone: String,
     val statusColor: String = "",
     val updatedAt: String,
+    val inTrash: Boolean = false,
+    val canChangeFolder: Boolean = false,
+    val folderOrderId: String = "",
 )
 
 enum class MobileProductQuickEditField {
@@ -896,6 +900,7 @@ class MobileApiClient(
             nextOffset = normalizeMobileOrdersNextOffset(if (meta.has("nextOffset") && !meta.isNull("nextOffset")) meta.optString("nextOffset") else null),
             offset = meta.optInt("offset", offset.coerceAtLeast(0)),
             total = meta.optInt("total", orders.size),
+            supportsTrash = meta.optBoolean("supportsTrash", false),
         )
     }
 
@@ -912,6 +917,13 @@ class MobileApiClient(
         val response = getJson("/api/mobile/orders/${encodePathSegment(orderId)}", token)
 
         return parseMobileOrderDetail(response.getJSONObject("data"))
+    }
+
+    fun changeOrderFolder(token: String, orderId: String, inTrash: Boolean) {
+        val body = JSONObject().put("target", if (inTrash) "trash" else "active")
+        val data = patchJson("/api/mobile/orders/${encodePathSegment(orderId)}/folder", body, token)
+            .getJSONObject("data")
+        check(data.getBoolean("inTrash") == inTrash)
     }
 
     fun listProducts(token: String, search: String, filter: MobileProductFilter, cursor: String? = null): MobileProductsPage {
@@ -1508,6 +1520,9 @@ class MobileApiClient(
             statusTone = item.optString("statusTone", "neutral"),
             statusColor = item.optString("statusColor", ""),
             updatedAt = item.optString("updatedAt", ""),
+            inTrash = item.optBoolean("inTrash", false),
+            canChangeFolder = item.optBoolean("canChangeFolder", false),
+            folderOrderId = item.optString("folderOrderId", ""),
         )
     }
 

@@ -8,10 +8,89 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.network.MobileApiException
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
 
 class OrdersCoordinatorTest {
+    @Test
+    fun `moving an order closes its detail and refreshes the current list once`() {
+        var inTrash = false
+        val harness = OrdersCoordinatorHarness(
+            pageForQuery = { query ->
+                val rows = if ((query.filter == OrdersFilter.TRASH) == inTrash) {
+                    listOf(coordinatorOrder())
+                } else {
+                    emptyList()
+                }
+                OrdersListContent(rows, rows.size, nextOffset = null, supportsTrash = true)
+            },
+            detailForOrder = {
+                orderDetailDto().toOrderDetailContent().copy(
+                    canChangeFolder = true,
+                    folderOrderId = "folder-order-id",
+                )
+            },
+            changeFolder = { id, target ->
+                assertEquals("folder-order-id", id)
+                inTrash = target
+            },
+        )
+        harness.coordinator.resetList("session-a", OrdersQuery(), showFeedback = false)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+        harness.coordinator.loadDetail("session-a", "ORD-1001", showFeedback = false)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+
+        harness.coordinator.changeFolder("session-a", "wrong-order-id", inTrash = true)
+        assertEquals(0, harness.executor.size)
+        harness.coordinator.changeFolder("session-a", "folder-order-id", inTrash = true)
+        harness.coordinator.changeFolder("session-a", "folder-order-id", inTrash = true)
+        assertTrue(harness.holder.state.isChangingFolder)
+        assertEquals(1, harness.executor.size)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+
+        assertEquals(OrdersRoute.List, harness.holder.state.route)
+        assertFalse(harness.holder.state.isChangingFolder)
+        assertEquals(R.string.orders_folder_moved_to_trash, harness.holder.state.folderChangeMessage?.titleRes)
+        assertTrue(harness.holder.state.listContentOrNull()!!.items.isEmpty())
+        assertEquals(1, harness.executor.size)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+        assertEquals(DlaFlowUiState.Empty, harness.holder.state.listState)
+        assertTrue(harness.holder.state.supportsTrash)
+    }
+
+    @Test
+    fun `stock conflict preserves trashed detail and does not retry the mutation`() {
+        val harness = OrdersCoordinatorHarness(
+            detailForOrder = {
+                orderDetailDto().toOrderDetailContent().copy(
+                    inTrash = true,
+                    canChangeFolder = true,
+                    folderOrderId = "folder-order-id",
+                )
+            },
+            changeFolder = { _, _ ->
+                throw MobileApiException(409, "ORDER_RESTORE_STOCK_UNAVAILABLE", "conflict")
+            },
+        )
+        harness.coordinator.loadDetail("session-a", "ORD-1001", showFeedback = false)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+
+        harness.coordinator.changeFolder("session-a", "folder-order-id", inTrash = false)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+
+        assertEquals(OrdersRoute.Detail("ORD-1001"), harness.holder.state.route)
+        assertTrue(harness.holder.state.detailContentOrNull()!!.inTrash)
+        assertEquals(R.string.orders_folder_restore_stock_title, harness.holder.state.folderChangeMessage?.titleRes)
+        assertEquals(0, harness.executor.size)
+    }
+
     @Test
     fun `list and detail results reach state only on main queue`() {
         val harness = OrdersCoordinatorHarness()
@@ -232,6 +311,7 @@ class OrdersCoordinatorTest {
 private class OrdersCoordinatorHarness(
     pageForQuery: (OrdersQuery) -> OrdersListContent = { ordersPage(coordinatorOrder()) },
     detailForOrder: (String) -> OrderDetailContent = { orderDetailDto().toOrderDetailContent() },
+    changeFolder: (String, Boolean) -> Unit = { _, _ -> error("Unexpected folder change") },
 ) {
     val holder = OrdersStateHolder()
     val executor = OrdersQueuedExecutor()
@@ -247,6 +327,9 @@ private class OrdersCoordinatorHarness(
 
             override fun loadDetail(token: String, orderNumber: String): OrderDetailContent =
                 detailForOrder(orderNumber)
+
+            override fun changeFolder(token: String, orderId: String, inTrash: Boolean) =
+                changeFolder(orderId, inTrash)
         },
         executor = executor,
         postToMain = mainQueue::post,

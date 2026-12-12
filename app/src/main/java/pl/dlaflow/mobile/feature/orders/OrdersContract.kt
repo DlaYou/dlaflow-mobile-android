@@ -10,6 +10,7 @@ internal enum class OrdersFilter {
     OVERDUE,
     PROBLEMS,
     MESSAGES,
+    TRASH,
 }
 
 internal val visibleOrdersFilters = listOf(
@@ -68,6 +69,7 @@ internal data class OrdersListContent(
     val items: List<OrdersListItem>,
     val total: Int,
     val nextOffset: Int?,
+    val supportsTrash: Boolean = false,
 )
 
 internal data class OrderCustomer(
@@ -153,6 +155,9 @@ internal data class OrderDetailContent(
     val internalNotesCount: Int,
     val statusHistoryCount: Int,
     val internalNotes: List<OrderMessage> = emptyList(),
+    val inTrash: Boolean = false,
+    val canChangeFolder: Boolean = false,
+    val folderOrderId: String = "",
 )
 
 internal fun ordersProductLines(
@@ -183,6 +188,9 @@ internal data class OrdersUiState(
     val activeListRequestId: Long? = null,
     val activeDetailRequestId: Long? = null,
     val transientMessage: DlaFlowUiMessage? = null,
+    val supportsTrash: Boolean = false,
+    val isChangingFolder: Boolean = false,
+    val folderChangeMessage: DlaFlowUiMessage? = null,
 )
 
 internal fun OrdersUiState.listContentOrNull(): OrdersListContent? = when (val current = listState) {
@@ -217,6 +225,12 @@ internal data class OrdersDetailRequest(
     val orderNumber: String,
 )
 
+internal class OrdersFolderChange(
+    val orderId: String,
+    val orderNumber: String,
+    val inTrash: Boolean,
+)
+
 internal sealed interface OrdersPackageScannerState {
     data object Empty : OrdersPackageScannerState
 
@@ -242,6 +256,7 @@ internal sealed interface OrdersAction {
     data object Refresh : OrdersAction
     data object LoadMore : OrdersAction
     data class OpenOrder(val orderNumber: String) : OrdersAction
+    data class ChangeFolder(val orderId: String, val inTrash: Boolean) : OrdersAction
     data object CloseDetail : OrdersAction
     data object Retry : OrdersAction
 }
