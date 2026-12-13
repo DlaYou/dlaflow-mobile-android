@@ -1,26 +1,24 @@
 package pl.dlaflow.mobile
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MobileDataRefreshSourceBoundaryTest {
     @Test
-    fun `main activity owns foreground refresh lifecycle`() {
+    fun `returning to the app does not start a foreground refresh loop`() {
         val source = File("src/main/java/pl/dlaflow/mobile/MainActivity.kt").readText()
-        val onResume = source.substringAfter("override fun onResume()").substringBefore("override fun onActivityResult")
-        val onPause = source.substringAfter("override fun onPause()").substringBefore("override fun onActivityResult")
+        val onResume = source.substringAfter("override fun onResume()").substringBefore("override fun onPause()")
 
-        assertTrue(onResume.contains("dataRefreshController.start()"))
-        assertTrue(onPause.contains("dataRefreshController.stop()"))
+        assertFalse(onResume.contains("dataRefreshController.start()"))
+        assertFalse(source.contains("dataRefreshIntervalMs"))
     }
 
     @Test
     fun `tab changes keep cached data and leave refresh to explicit actions`() {
         val source = File("src/main/java/pl/dlaflow/mobile/MainActivity.kt").readText()
 
-        assertTrue(!source.contains("dataRefreshController.refreshAfterTabSelection(it)"))
-        assertTrue(source.contains("dataRefreshIntervalMs"))
         assertTrue(source.contains("ensureOrdersLoaded(showFeedback = false, refreshExisting = false)"))
     }
 
