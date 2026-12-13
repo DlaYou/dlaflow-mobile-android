@@ -209,24 +209,26 @@ private fun OrderDetailContentBody(
             color = dlaFlowHexColor(order.statusColor) ?: ordersToneColor(colors, order.statusTone),
         )
         val shipment = order.shipments.firstOrNull()
-        val shipmentTiming = shipment?.let {
-            ordersShipmentTimingPresentation(
-                shipmentStage = it.stage,
-                shippedAt = it.shippedAt,
-                deliveredAt = it.deliveredAt,
-                shippingDeadlineAt = order.shippingDeadlineAt,
-            )
-        }
-        DlaFlowKeyValue(
-            colors,
-            when (shipmentTiming?.kind) {
+        val shipmentTiming = ordersShipmentTimingPresentation(
+            shipmentStage = shipment?.stage.orEmpty(),
+            shippedAt = shipment?.shippedAt.orEmpty(),
+            deliveredAt = shipment?.deliveredAt.orEmpty(),
+            shippingDeadlineAt = order.shippingDeadlineAt,
+            orderStatus = order.status,
+        )
+        if (shipmentTiming != null) {
+            val label = when (shipmentTiming.kind) {
                 OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
                 OrdersShipmentTimingKind.DELIVERED -> stringResource(R.string.orders_label_delivered_at)
-                else -> stringResource(R.string.orders_label_shipping_deadline)
-            },
-            shipmentTiming?.let { ordersShipmentTimingValue(it) } ?: order.shippingDeadlineAt.takeIf { it.isNotBlank() }?.let { ordersShippingDeadlineLabel(it) }
-                ?: stringResource(R.string.orders_deadline_unavailable),
-        )
+                OrdersShipmentTimingKind.DEADLINE -> stringResource(R.string.orders_label_shipping_deadline)
+            }
+            val value = if (shipment == null) {
+                ordersShippingDeadlineLabel(shipmentTiming.shippingDeadlineAt)
+            } else {
+                ordersShipmentTimingValue(shipmentTiming)
+            }
+            DlaFlowKeyValue(colors, label, value)
+        }
     }
     OrderDetailSection(colors, stringResource(R.string.orders_section_customer)) {
         DlaFlowKeyValue(colors, stringResource(R.string.orders_label_customer_name), order.customer.name.ifBlank { stringResource(R.string.orders_value_missing) })
@@ -250,18 +252,21 @@ private fun OrderDetailContentBody(
                     shippedAt = shipment.shippedAt,
                     deliveredAt = shipment.deliveredAt,
                     shippingDeadlineAt = order.shippingDeadlineAt,
+                    orderStatus = order.status,
                 )
-                val timingLabel = when (timing.kind) {
-                    OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
-                    OrdersShipmentTimingKind.DELIVERED -> stringResource(R.string.orders_label_delivered_at)
-                    OrdersShipmentTimingKind.DEADLINE -> if (shipment.labelReady) stringResource(R.string.orders_value_label_ready) else shipment.status
-                }
-                val timingValue = ordersShipmentTimingValue(timing)
+                val value = timing?.let {
+                    val timingLabel = when (it.kind) {
+                        OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
+                        OrdersShipmentTimingKind.DELIVERED -> stringResource(R.string.orders_label_delivered_at)
+                        OrdersShipmentTimingKind.DEADLINE -> if (shipment.labelReady) stringResource(R.string.orders_value_label_ready) else shipment.status
+                    }
+                    "$timingLabel: ${ordersShipmentTimingValue(it)}"
+                }.orEmpty()
                 OrderDetailListRow(
                     colors,
                     shipment.carrier.ifBlank { stringResource(R.string.orders_value_shipment) },
                     shipment.status,
-                    "$timingLabel: $timingValue",
+                    value,
                 )
             }
         }

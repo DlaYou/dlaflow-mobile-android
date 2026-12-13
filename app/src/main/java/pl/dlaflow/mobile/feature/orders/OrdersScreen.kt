@@ -694,7 +694,20 @@ private fun OrderTimingLine(colors: DlaFlowComposeColors, order: OrdersListItem)
         shippedAt = order.shippedAt,
         deliveredAt = order.deliveredAt,
         shippingDeadlineAt = order.shippingDeadlineAt,
+        orderStatus = order.status,
     )
+    val compact = ordersUsesCompactTimingLayout()
+    if (shipmentTiming == null) {
+        OrderTimelineEntry(
+            colors = colors,
+            label = stringResource(R.string.orders_label_ordered_at),
+            value = orderedAt.ifBlank { stringResource(R.string.orders_value_missing) },
+            tone = colors.textMuted,
+            showConnector = false,
+            showMarker = !compact,
+        )
+        return
+    }
     val shipmentLabel = when (shipmentTiming.kind) {
         OrdersShipmentTimingKind.DEADLINE -> stringResource(R.string.orders_label_shipping_deadline)
         OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
@@ -705,7 +718,7 @@ private fun OrderTimingLine(colors: DlaFlowComposeColors, order: OrdersListItem)
         OrdersShipmentTimingKind.DEADLINE -> ordersShippingDeadlineColor(colors, order.shippingDeadlineAt)
         OrdersShipmentTimingKind.SHIPPED, OrdersShipmentTimingKind.DELIVERED -> ordersFulfillmentStatusColor(colors, order)
     }
-    if (ordersUsesCompactTimingLayout()) {
+    if (compact) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

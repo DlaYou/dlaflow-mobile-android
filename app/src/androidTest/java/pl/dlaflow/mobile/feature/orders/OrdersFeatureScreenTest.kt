@@ -363,6 +363,65 @@ class OrdersFeatureScreenTest {
     }
 
     @Test
+    fun cancelledOrderHidesExpiredDeadlineOnCard() {
+        val expiredDeadline = Instant.now().minus(Duration.ofHours(2)).toString()
+        setOrders(
+            state = OrdersUiState(
+                listState = DlaFlowUiState.Content(ordersContent(
+                    shippingDeadlineAt = expiredDeadline,
+                    status = "Anulowane",
+                )),
+            ),
+            actions = mutableListOf(),
+            screenWidthDp = 360,
+            fontScale = 1.2f,
+        )
+
+        composeRule.onNodeWithText("Anulowane", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Zamówiono", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Wyślij do", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Po terminie", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun cancelledOrderWithoutShipmentHidesExpiredDeadlineInDetails() {
+        val expiredDeadline = Instant.now().minus(Duration.ofHours(2)).toString()
+        setOrders(
+            state = contentState().copy(
+                route = OrdersRoute.Detail("ORD-1001"),
+                detailState = DlaFlowUiState.Content(orderDetail(status = "Anulowane").copy(
+                    shippingDeadlineAt = expiredDeadline,
+                )),
+            ),
+            actions = mutableListOf(),
+            dark = true,
+        )
+
+        composeRule.onAllNodesWithText("Anulowane", useUnmergedTree = true)[0].assertExists()
+        composeRule.onNodeWithText("Wyślij do", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Po terminie", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun cancelledOrderWithPreparedLabelHidesExpiredDeadlineInShipmentSection() {
+        val expiredDeadline = Instant.now().minus(Duration.ofHours(2)).toString()
+        setOrders(
+            state = contentState().copy(
+                route = OrdersRoute.Detail("ORD-1001"),
+                detailState = DlaFlowUiState.Content(orderDetail(status = "Anulowane").copy(
+                    shipments = listOf(OrderShipment("shipment-1", "InPost", true, "Gotowa", "TEST")),
+                    shippingDeadlineAt = expiredDeadline,
+                )),
+            ),
+            actions = mutableListOf(),
+            screenWidthDp = 600,
+        )
+
+        composeRule.onNodeWithText("Przesyłki", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Po terminie", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun deliveredOrderWithoutDateShowsSafeIntegrationFallback() {
         setOrders(
             state = OrdersUiState(
@@ -614,6 +673,7 @@ class OrdersFeatureScreenTest {
         actions: MutableList<OrdersAction>,
         fontScale: Float = 1f,
         screenWidthDp: Int? = null,
+        dark: Boolean = false,
         leadLoadingContent: @Composable () -> Unit = {},
         dark: Boolean = false,
     ) {
