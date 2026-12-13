@@ -121,7 +121,7 @@ class OrdersFeatureScreenTest {
     }
 
     @Test
-    fun movingAnOrderRequiresConfirmationAndUsesTheFolderIdentifier() {
+    fun activeOrderDetailDoesNotOfferMovingToTrash() {
         val actions = mutableListOf<OrdersAction>()
         val detail = orderDetail("Nowe").copy(canChangeFolder = true, folderOrderId = "internal-order-id")
         setOrders(
@@ -130,12 +130,10 @@ class OrdersFeatureScreenTest {
             screenWidthDp = 412,
         )
 
-        composeRule.onNodeWithText("Przenieś do kosza").performClick()
-        composeRule.onNodeWithText("Anuluj").performClick()
+        composeRule.onNodeWithText("Szczegóły zamówienia").assertIsDisplayed()
+        composeRule.onNodeWithText("Przenieś do kosza").assertDoesNotExist()
+        composeRule.onNodeWithText("Przywróć zamówienie").assertDoesNotExist()
         composeRule.runOnIdle { assertTrue(actions.isEmpty()) }
-        composeRule.onNodeWithText("Przenieś do kosza").performClick()
-        composeRule.onNodeWithText("Potwierdź").performClick()
-        composeRule.runOnIdle { assertEquals(listOf(OrdersAction.ChangeFolder("internal-order-id", true)), actions) }
     }
 
     @Test

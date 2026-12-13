@@ -149,7 +149,6 @@
     <string name="orders_empty_description">Zmień wyszukiwanie lub filtr, a potem odśwież listę.</string>
     <string name="orders_trash_empty_title">Kosz jest pusty</string>
     <string name="orders_trash_empty_description">Usunięte zamówienia pojawią się tutaj.</string>
-    <string name="orders_folder_move_to_trash">Przenieś do kosza</string>
     <string name="orders_folder_restore">Przywróć zamówienie</string>
     <string name="orders_folder_moved_to_trash">Zamówienie przeniesiono do kosza</string>
     <string name="orders_folder_restored">Zamówienie przywrócono</string>
@@ -160,7 +159,6 @@
     <string name="orders_folder_confirm">Potwierdź</string>
     <string name="orders_folder_cancel">Anuluj</string>
     <string name="orders_folder_changing">Zapisuję zmianę…</string>
-    <string name="orders_folder_confirm_trash_description">Zamówienie trafi do kosza, a pobrany towar wróci do magazynu. Po 30 dniach zamówienie zostanie trwale usunięte.</string>
     <string name="orders_folder_confirm_restore_description">Zamówienie wróci na listę, jeśli w magazynie jest wystarczająco dużo towaru.</string>
     <string name="orders_refreshing_title">Odświeżam zamówienia</string>
     <string name="orders_refreshing_description">Możesz dalej przeglądać widoczną listę.</string>

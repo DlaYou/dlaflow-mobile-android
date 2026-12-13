@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
@@ -96,8 +95,8 @@ internal fun OrderDetailPanel(
         when (state) {
             null, DlaFlowUiState.Loading -> OrderDetailSkeleton(colors)
             is DlaFlowUiState.Content -> {
-                if (state.data.canChangeFolder && state.data.folderOrderId.isNotBlank()) {
-                    OrderFolderAction(colors, state.data, isChangingFolder, onChangeFolder)
+                if (state.data.inTrash && state.data.canChangeFolder && state.data.folderOrderId.isNotBlank()) {
+                    OrderRestoreAction(colors, state.data, isChangingFolder, onChangeFolder)
                 }
                 OrderDetailContentBody(colors, state.data, thumbnailLoader, onOpenMessages)
             }
@@ -145,17 +144,17 @@ private fun OrderDetailFailure(
 }
 
 @Composable
-private fun OrderFolderAction(
+private fun OrderRestoreAction(
     colors: DlaFlowComposeColors,
     order: OrderDetailContent,
     isChangingFolder: Boolean,
     onChangeFolder: (String, Boolean) -> Unit,
 ) {
     var showConfirmation by remember(order.folderOrderId, order.inTrash) { mutableStateOf(false) }
-    val actionLabel = stringResource(if (order.inTrash) R.string.orders_folder_restore else R.string.orders_folder_move_to_trash)
+    val actionLabel = stringResource(R.string.orders_folder_restore)
     DlaFlowSecondaryButton(
         colors = colors,
-        icon = if (order.inTrash) Icons.Rounded.Refresh else Icons.Rounded.Delete,
+        icon = Icons.Rounded.Refresh,
         text = stringResource(R.string.orders_folder_changing).takeIf { isChangingFolder } ?: actionLabel,
         enabled = !isChangingFolder,
         onClick = { showConfirmation = true },
@@ -164,15 +163,13 @@ private fun OrderFolderAction(
         DlaFlowConfirmationDialog(
             colors = colors,
             title = actionLabel,
-            description = stringResource(
-                if (order.inTrash) R.string.orders_folder_confirm_restore_description else R.string.orders_folder_confirm_trash_description,
-            ),
+            description = stringResource(R.string.orders_folder_confirm_restore_description),
             confirmLabel = stringResource(R.string.orders_folder_confirm),
             dismissLabel = stringResource(R.string.orders_folder_cancel),
-            destructive = !order.inTrash,
+            destructive = false,
             onConfirm = {
                 showConfirmation = false
-                onChangeFolder(order.folderOrderId, !order.inTrash)
+                onChangeFolder(order.folderOrderId, false)
             },
             onDismiss = { showConfirmation = false },
         )
