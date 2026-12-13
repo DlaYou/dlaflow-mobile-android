@@ -317,8 +317,10 @@ $manifest = [ordered] @{
   minSupportedVersionCode = $MinSupportedVersionCode
   releaseTitle = $ReleaseTitle
   releaseNotes = @(
-    "Automatyczny build Android Mobile Assistant.",
-    "Kanal: $Channel."
+    "Odświeżony Pulpit z szybkimi akcjami i nieprzeczytanymi powiadomieniami.",
+    "Zamówienia: przewijane kategorie z licznikami i Kosz w nagłówku.",
+    "Spójne przyciski i filtry w Produktach oraz Wiadomościach.",
+    "Usunięte zbędne komunikaty odświeżania i przycisk przenoszenia zamówienia do Kosza."
   )
   releasedAt = (Get-Date).ToUniversalTime().ToString("o")
   sha256 = $sha256
