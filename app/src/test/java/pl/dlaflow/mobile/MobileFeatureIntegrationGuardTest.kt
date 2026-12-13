@@ -33,7 +33,7 @@ class MobileFeatureIntegrationGuardTest {
             ).data.single()
 
             assertEquals("GET", request.method)
-            assertEquals("/api/mobile/orders?limit=20&offset=0", request.path)
+            assertEquals("/api/mobile/orders?limit=20&offset=0&includeCounts=true", request.path)
             assertEquals("2026-08-20T10:15:00.000Z", order.shippingDeadlineAt)
             assertEquals("#112233", order.statusColor)
         }

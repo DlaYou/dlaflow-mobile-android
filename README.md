@@ -34,7 +34,7 @@ The DlaFlow panel/API remains the source of truth for business models, tenant is
 
 `MainActivity` remains the platform adapter for launching ZXing, persisting the successful session and starting post-pair Android services. The custom name and code are sent together through the existing atomic `POST /api/mobile/devices/pair/complete`; this extraction does not add an endpoint, bump the Android version, create a tag or publish an APK.
 
-Dashboard and orders transport still use the current `MobileApiClient` through gateway boundaries instantiated by the host until the approved transport phase. Scanner and dashboard KPI content enter orders through a host compatibility slot, so `feature/orders` does not depend on other feature implementations.
+Dashboard and orders transport still use the current `MobileApiClient` through gateway boundaries instantiated by the host until the approved transport phase. Scanner content enters orders through a host compatibility slot, so `feature/orders` does not depend on other feature implementations. Order category counts come from the orders API for the current search; separate KPI cards remain on the dashboard.
 
 ## Required Local Verification
 

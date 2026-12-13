@@ -678,6 +678,60 @@ class MobileApiClientTest {
     }
 
     @Test
+    fun `first orders page requests exact category counts and preserves zero`() {
+        withSingleJsonResponse(
+            """{"data":[],"meta":{"filterCounts":{"all":42,"new":7,"toShip":8,"overdue":0}}}""",
+        ) { client, requestPath ->
+            val page = client.listOrders("synthetic-token", "", MobileOrderFilter.NEW)
+
+            assertEquals("/api/mobile/orders?limit=20&offset=0&filter=new&includeCounts=true", requestPath.get())
+            assertEquals(MobileOrderFilterCounts(42, 7, 8, 0), page.filterCounts)
+        }
+    }
+
+    @Test
+    fun `older orders API rejecting counts is retried without opt in and keeps counts unknown`() {
+        val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 2_000 }
+        val executor = Executors.newSingleThreadExecutor()
+        val paths = mutableListOf<String>()
+        val responseFuture = executor.submit {
+            listOf(
+                "400 Bad Request" to """{"error":{"code":"VALIDATION_ERROR","message":"Invalid query"}}""",
+                "200 OK" to """{"data":[],"meta":{"total":0}}""",
+            ).forEach { (status, json) ->
+                server.accept().use { socket ->
+                    val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+                    paths.add(reader.readLine().orEmpty().split(" ")[1])
+                    generateSequence { reader.readLine() }.takeWhile { it.isNotEmpty() }.toList()
+                    val body = json.toByteArray(Charsets.UTF_8)
+                    val headers = "HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().use { output ->
+                        output.write(headers.toByteArray(Charsets.UTF_8))
+                        output.write(body)
+                    }
+                }
+            }
+        }
+        try {
+            val page = MobileApiClient("http://127.0.0.1:${server.localPort}")
+                .listOrders("synthetic-token", "", MobileOrderFilter.ALL)
+            responseFuture.get(3, TimeUnit.SECONDS)
+
+            assertEquals(
+                listOf(
+                    "/api/mobile/orders?limit=20&offset=0&includeCounts=true",
+                    "/api/mobile/orders?limit=20&offset=0",
+                ),
+                paths,
+            )
+            assertNull(page.filterCounts)
+        } finally {
+            server.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun `orders page parser preserves rows badges and pagination metadata`() {
         withSingleJsonResponse(
             """{
@@ -720,6 +774,7 @@ class MobileApiClientTest {
                 requestPath.get(),
             )
             assertEquals(42, page.total)
+            assertNull(page.filterCounts)
             assertEquals(40, page.nextOffset)
             assertEquals("ORD-1001", page.data.single().orderNumber)
             assertEquals(2, page.data.single().badges.messages)

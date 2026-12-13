@@ -175,13 +175,17 @@ internal fun DlaFlowHeaderIconButton(
     colors: DlaFlowComposeColors,
     icon: ImageVector,
     contentDescription: String,
+    enabled: Boolean = true,
+    outlined: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val shape = if (outlined) RoundedCornerShape(DlaFlowDimensions.controlRadius) else CircleShape
     Box(
         modifier = Modifier
             .size(DlaFlowDimensions.minimumTouchTarget)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clip(shape)
+            .then(if (outlined) Modifier.background(colors.surface).border(1.dp, colors.border, shape) else Modifier)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -307,9 +311,18 @@ internal fun DlaFlowFilterChip(
     compact: Boolean = false,
     onClick: () -> Unit,
     count: Int? = null,
+    tabStyle: Boolean = false,
 ) {
+    val shape = RoundedCornerShape(if (tabStyle) DlaFlowDimensions.controlRadius else DlaFlowDimensions.pillRadius)
+    val selectedBackground = if (tabStyle) colors.textStrong else colors.primarySoft
+    val labelColor = when {
+        selected && tabStyle -> colors.surface
+        selected -> colors.primary
+        else -> colors.textMuted
+    }
     Box(
         modifier = modifier
+            .defaultMinSize(minWidth = if (compact) 36.dp else DlaFlowDimensions.minimumTouchTarget)
             .heightIn(min = if (compact) 36.dp else DlaFlowDimensions.minimumTouchTarget)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -318,12 +331,12 @@ internal fun DlaFlowFilterChip(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (compact) 34.dp else 38.dp)
-                .clip(RoundedCornerShape(DlaFlowDimensions.pillRadius))
-                .background(if (selected) colors.primarySoft else colors.surface)
+                .clip(shape)
+                .background(if (selected) selectedBackground else colors.surface)
                 .border(
                     DlaFlowDimensions.borderWidth,
-                    if (selected) colors.primarySoftBorder else colors.border,
-                    RoundedCornerShape(DlaFlowDimensions.pillRadius),
+                    if (selected && tabStyle) selectedBackground else if (selected) colors.primarySoftBorder else colors.border,
+                    shape,
                 )
                 .padding(horizontal = if (compact) 9.dp else 10.dp),
             contentAlignment = Alignment.Center,
@@ -334,7 +347,7 @@ internal fun DlaFlowFilterChip(
             ) {
                 Text(
                     text = label,
-                    color = if (selected) colors.primary else colors.textMuted,
+                    color = labelColor,
                     fontSize = if (compact) 10.sp else 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
@@ -343,13 +356,13 @@ internal fun DlaFlowFilterChip(
                 count?.let {
                     Text(
                         text = it.coerceAtLeast(0).toString(),
-                        color = if (selected) colors.primary else colors.textMuted,
+                        color = labelColor,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(DlaFlowDimensions.pillRadius))
-                            .background(if (selected) colors.primarySoft else colors.surfaceSubtle)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .background(if (tabStyle) Color.Transparent else if (selected) colors.primarySoft else colors.surfaceSubtle)
+                            .padding(horizontal = if (tabStyle) 0.dp else 6.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -1036,12 +1049,13 @@ internal fun DlaFlowNotificationRow(
     tone: String,
     occurredLabel: String,
     onClick: (() -> Unit)? = null,
+    expanded: Boolean = false,
 ) {
     val color = notificationPresentationToneColor(colors, tone)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .then(if (expanded) Modifier.heightIn(min = DlaFlowDimensions.minimumTouchTarget) else Modifier.height(60.dp))
             .then(
                 if (onClick != null) {
                     Modifier.clickable(role = Role.Button, onClick = onClick)
@@ -1062,25 +1076,33 @@ internal fun DlaFlowNotificationRow(
             Text(
                 title,
                 color = colors.textStrong,
-                fontSize = 10.4.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 12.sp,
-                maxLines = 1,
+                fontSize = if (expanded) 12.sp else 10.4.sp,
+                fontWeight = if (expanded) FontWeight.Bold else FontWeight.ExtraBold,
+                lineHeight = if (expanded) 16.sp else 12.sp,
+                maxLines = if (expanded) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(1.dp))
             Text(
                 description,
                 color = colors.textMuted,
-                fontSize = 8.3.sp,
+                fontSize = if (expanded) 11.sp else 8.3.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 2,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 10.3.sp,
+                lineHeight = if (expanded) 15.sp else 10.3.sp,
             )
         }
         Spacer(Modifier.width(8.dp))
-        Column(
+        if (expanded && occurredLabel.isNotBlank()) {
+            Text(
+                occurredLabel,
+                color = colors.textMuted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        } else if (!expanded) Column(
             modifier = Modifier
                 .height(42.dp)
                 .padding(top = 1.dp),

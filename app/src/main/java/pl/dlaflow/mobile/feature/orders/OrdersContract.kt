@@ -17,7 +17,23 @@ internal val visibleOrdersFilters = listOf(
     OrdersFilter.ALL,
     OrdersFilter.NEW,
     OrdersFilter.TO_SHIP,
+    OrdersFilter.OVERDUE,
 )
+
+internal data class OrdersFilterCounts(
+    val all: Int,
+    val new: Int,
+    val toShip: Int,
+    val overdue: Int,
+) {
+    fun countFor(filter: OrdersFilter): Int? = when (filter) {
+        OrdersFilter.ALL -> all
+        OrdersFilter.NEW -> new
+        OrdersFilter.TO_SHIP -> toShip
+        OrdersFilter.OVERDUE -> overdue
+        else -> null
+    }
+}
 
 internal data class OrdersQuery(
     val search: String = "",
@@ -70,6 +86,7 @@ internal data class OrdersListContent(
     val total: Int,
     val nextOffset: Int?,
     val supportsTrash: Boolean = false,
+    val filterCounts: OrdersFilterCounts? = null,
 )
 
 internal data class OrderCustomer(
@@ -189,6 +206,7 @@ internal data class OrdersUiState(
     val activeDetailRequestId: Long? = null,
     val transientMessage: DlaFlowUiMessage? = null,
     val supportsTrash: Boolean = false,
+    val filterCounts: OrdersFilterCounts? = null,
     val isChangingFolder: Boolean = false,
     val folderChangeMessage: DlaFlowUiMessage? = null,
 )

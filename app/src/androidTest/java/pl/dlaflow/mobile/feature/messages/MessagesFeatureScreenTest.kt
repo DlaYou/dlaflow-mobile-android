@@ -1,16 +1,43 @@
 package pl.dlaflow.mobile.feature.messages
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +54,7 @@ class MessagesFeatureScreenTest {
 
     @Test
     fun listShowsServerCountsStatusBadgesAndReservedSourceSlots() {
+        val actions = mutableListOf<MessagesAction>()
         composeRule.setContent {
             DlaFlowTheme(dark = false) { colors ->
                 MessagesFeatureScreen(
@@ -45,7 +73,7 @@ class MessagesFeatureScreenTest {
                         ),
                     ),
                     thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> null },
-                    onAction = {},
+                    onAction = actions::add,
                 )
             }
         }
@@ -58,6 +86,46 @@ class MessagesFeatureScreenTest {
         composeRule.onAllNodesWithTag("message_source_slot", useUnmergedTree = true).assertCountEquals(2)
         composeRule.onNodeWithContentDescription("Źródło: Allegro", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Źródło: Social", useUnmergedTree = true).assertIsDisplayed()
+        captureSyntheticPreview("messages-controls-light")
+        composeRule.onNodeWithContentDescription("Odśwież wiadomości")
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        composeRule.runOnIdle { assertEquals(listOf(MessagesAction.Refresh), actions) }
+    }
+
+    @Test
+    fun narrowLargeTextInboxKeepsFiltersInOneScrollableRowAndDisablesRefreshWhileLoading() {
+        val actions = mutableListOf<MessagesAction>()
+        val state = mutableStateOf(MessagesUiState(listState = DlaFlowUiState.Content(
+            MessagesContent(items = emptyList(), total = 123, nextCursor = null, unreadCount = 18),
+        )))
+        composeRule.setContent {
+            DlaFlowTheme(dark = true) { colors ->
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                    Column(Modifier.width(360.dp).background(colors.appBg).verticalScroll(rememberScrollState())) {
+                        MessagesFeatureScreen(
+                            colors = colors,
+                            state = state.value,
+                            thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> null },
+                            onAction = actions::add,
+                        )
+                    }
+                }
+            }
+        }
+
+        val inCategories = hasAnyAncestor(hasTestTag("messages_categories"))
+        val all = composeRule.onNode(hasText("Wszystkie") and inCategories)
+        val unread = composeRule.onNode(hasText("Nieprzeczytane") and inCategories)
+        all.assertIsSelected().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        assertEquals(all.getUnclippedBoundsInRoot().top.value, unread.getUnclippedBoundsInRoot().top.value, 1f)
+        captureSyntheticPreview("messages-controls-360dp-font130-dark")
+        unread.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(MessagesAction.FilterChanged(MessagesFilter.UNREAD)), actions)
+            state.value = state.value.copy(isRefreshing = true)
+        }
+        composeRule.onNodeWithContentDescription("Odśwież wiadomości").assertIsNotEnabled()
     }
 
     @Test
@@ -129,6 +197,14 @@ class MessagesFeatureScreenTest {
         composeRule.onNodeWithText("Spróbuj ponownie", useUnmergedTree = true).performClick()
 
         assertEquals(listOf(MessagesAction.Retry), actions)
+    }
+
+    private fun captureSyntheticPreview(name: String) {
+        val outputDir = requireNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir"))
+        File(outputDir).mkdirs()
+        File(outputDir, "$name.png").outputStream().use { stream ->
+            assertTrue(composeRule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, stream))
+        }
     }
 
     private fun item(

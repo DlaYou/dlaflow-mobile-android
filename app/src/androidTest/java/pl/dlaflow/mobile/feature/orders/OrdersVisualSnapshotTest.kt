@@ -75,7 +75,8 @@ class OrdersVisualSnapshotTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val configuration = context.resources.configuration
         val fontPercent = (configuration.fontScale * 100).toInt()
-        val outputDir = requireNotNull(context.getExternalFilesDir("qa"))
+        val outputDir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            ?.let(::File)?.apply { mkdirs() } ?: requireNotNull(context.getExternalFilesDir("qa"))
         val output = File(outputDir, "$name-${configuration.screenWidthDp}dp-font$fontPercent.png")
         output.outputStream().use { stream ->
             assertTrue(composeRule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, stream))
@@ -84,6 +85,8 @@ class OrdersVisualSnapshotTest {
     }
 
     private fun listState() = OrdersUiState(
+        supportsTrash = true,
+        filterCounts = OrdersFilterCounts(24, 7, 8, 0),
         listState = DlaFlowUiState.Content(
             OrdersListContent(
                 items = listOf(

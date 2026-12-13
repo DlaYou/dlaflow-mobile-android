@@ -722,6 +722,7 @@ class MainActivity : ComponentActivity() {
                     onDashboardAction = ::handleDashboardAction,
                     onRefreshCurrentTab = ::refreshCurrentTab,
                     onSelectTab = {
+                        mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
                         selectedTab = it
                         if (it == MobileAssistantTab.ORDERS) {
                             ensureOrdersLoaded(showFeedback = false, refreshExisting = false)
@@ -1257,13 +1258,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             DashboardAction.OpenStatistics -> {
-                selectedTab = MobileAssistantTab.ORDERS
-                ensureOrdersLoaded()
-                setStatus("Pokazuję szybkie statystyki z dzisiejszego dashboardu.")
+                mobileOverlayScreen = MobileAssistantOverlayScreen.REPORTS
             }
             DashboardAction.OpenProducts -> {
                 selectedTab = MobileAssistantTab.PRODUCTS
-                setStatus("Pokazuję produkty.")
+                setStatus("")
                 ensureProductsLoaded()
             }
             DashboardAction.OpenNotifications -> openMobileNotifications()
@@ -1277,6 +1276,9 @@ class MainActivity : ComponentActivity() {
     private fun refreshCurrentTab() {
         val currentSession = session ?: return
         when {
+            mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> {
+                dashboardCoordinator.refresh(currentSession.token, showFeedback = true)
+            }
             mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> {
                 notificationsCoordinator.refresh(currentSession.token)
             }
@@ -1303,13 +1305,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDashboardFeedback(feedback: DashboardFeedback) {
-        setStatus(
-            when (feedback) {
-                DashboardFeedback.REFRESHING -> "Odświeżam pulpit asystenta..."
-                DashboardFeedback.REFRESHED -> "Pulpit odświeżony."
-                DashboardFeedback.LOAD_FAILED -> "Nie udało się pobrać pulpitu."
-            },
-        )
+        setStatus(feedback.toAssistantStatusMessage())
     }
 
     private fun handleDashboardUnauthorized(error: Throwable, allowRetry: Boolean) {
@@ -1335,17 +1331,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleOrdersFeedback(feedback: OrdersFeedback) {
-        setStatus(
-            when (feedback) {
-                OrdersFeedback.LIST_LOADING -> "Odświeżam zamówienia..."
-                OrdersFeedback.LIST_READY -> "Zamówienia gotowe."
-                OrdersFeedback.LIST_EMPTY -> "Brak zamówień dla wybranego filtra."
-                OrdersFeedback.DETAIL_LOADING -> "Pobieram zamówienie..."
-                OrdersFeedback.DETAIL_READY -> "Zamówienie gotowe."
-                OrdersFeedback.DETAIL_CLOSED -> "Pokazuję listę zamówień."
-                OrdersFeedback.LOAD_FAILED -> "Nie udało się pobrać zamówień."
-            },
-        )
+        setStatus(feedback.toAssistantStatusMessage())
     }
 
     private fun handleOrdersUnauthorized(
@@ -2531,18 +2517,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleProductsFeedback(feedback: ProductsFeedback) {
         syncProductsUiState()
-        setStatus(
-            when (feedback) {
-                ProductsFeedback.LIST_LOADING -> "Odświeżam produkty..."
-                ProductsFeedback.LIST_READY -> "Produkty gotowe."
-                ProductsFeedback.LIST_EMPTY -> "Brak produktów dla wybranego filtra."
-                ProductsFeedback.VARIANTS_LOADING -> "Pobieram warianty..."
-                ProductsFeedback.VARIANTS_READY -> "Warianty gotowe."
-                ProductsFeedback.QUICK_EDIT_SAVING -> "Zapisuję zmianę..."
-                ProductsFeedback.QUICK_EDIT_SAVED -> "Produkt zaktualizowany."
-                ProductsFeedback.LOAD_FAILED -> "Nie udało się wykonać operacji na produktach."
-            },
-        )
+        setStatus(feedback.toAssistantStatusMessage())
         render()
     }
 

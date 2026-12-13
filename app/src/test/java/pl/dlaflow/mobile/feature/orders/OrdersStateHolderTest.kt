@@ -12,6 +12,31 @@ class OrdersStateHolderTest {
     private val retryableMessage = DlaFlowUiMessage(1, 2, retryable = true)
 
     @Test
+    fun `category counts survive empty results filter changes and pagination but clear for another search or session`() {
+        val holder = OrdersStateHolder()
+        val counts = OrdersFilterCounts(all = 42, new = 7, toShip = 8, overdue = 0)
+        val first = holder.beginListReset("session-a", OrdersQuery())
+        holder.acceptListSuccess(first, page(order("id-1", "ORD-1"), nextOffset = 1).copy(filterCounts = counts))
+
+        val more = holder.beginLoadMore("session-a")!!
+        holder.acceptListSuccess(more, page(order("id-2", "ORD-2")))
+        assertEquals(counts, holder.state.filterCounts)
+
+        val empty = holder.beginListReset("session-a", OrdersQuery(filter = OrdersFilter.OVERDUE))
+        assertEquals(counts, holder.state.filterCounts)
+        holder.acceptListSuccess(empty, page().copy(filterCounts = counts))
+        assertEquals(DlaFlowUiState.Empty, holder.state.listState)
+        assertEquals(counts, holder.state.filterCounts)
+
+        holder.beginListReset("session-a", OrdersQuery(search = "another search"))
+        assertNull(holder.state.filterCounts)
+        val next = holder.beginListReset("session-a", OrdersQuery())
+        holder.acceptListSuccess(next, page().copy(filterCounts = counts))
+        holder.beginListReset("session-b", OrdersQuery())
+        assertNull(holder.state.filterCounts)
+    }
+
+    @Test
     fun `zero result is business empty while nonempty result is content`() {
         val holder = OrdersStateHolder()
         val emptyRequest = holder.beginListReset("session-a", OrdersQuery())

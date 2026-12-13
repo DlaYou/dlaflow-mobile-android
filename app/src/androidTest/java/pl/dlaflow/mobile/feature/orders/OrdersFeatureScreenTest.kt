@@ -1,12 +1,12 @@
 package pl.dlaflow.mobile.feature.orders
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -20,7 +20,14 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -30,8 +37,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -59,17 +68,23 @@ class OrdersFeatureScreenTest {
         descriptionRes = R.string.mobile_error_offline_description,
         retryable = true,
     )
+    private val isInOrdersCategories = hasAnyAncestor(hasTestTag("orders_categories"))
+    private val categoryChipMatcher = isInOrdersCategories and
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+    private val categoryLabels = listOf("Wszystkie", "Nowe", "Do wysyłki", "Po terminie")
+    private val categoryCounts = OrdersFilterCounts(all = 1204, new = 0, toShip = 37, overdue = 12)
 
     @Test
     fun noAccessHidesLeadContentListAndRetry() {
         setOrders(
-            state = OrdersUiState(listState = DlaFlowUiState.NoAccess),
+            state = OrdersUiState(listState = DlaFlowUiState.NoAccess, supportsTrash = true),
             actions = mutableListOf(),
         )
 
         composeRule.onAllNodesWithText("Brak dostępu")[0].assertIsDisplayed()
         composeRule.onNodeWithText("lead-content").assertDoesNotExist()
         composeRule.onNodeWithText("Spróbuj ponownie").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Otwórz kosz zamówień").assertDoesNotExist()
     }
 
     @Test
@@ -81,40 +96,32 @@ class OrdersFeatureScreenTest {
     }
 
     @Test
-    fun exposesOnlyOperatorFilters() {
-        setOrders(contentState(), mutableListOf())
-
-        listOf("Wszystkie", "Nowe", "Do wysyłki").forEach { label ->
-            filterNode(label).assertIsDisplayed()
-        }
-        composeRule.onNodeWithText("Problemy").assertDoesNotExist()
-        composeRule.onNodeWithText("Wiadomości").assertDoesNotExist()
-        composeRule.onNodeWithText("Kosz").assertDoesNotExist()
-    }
-
-    @Test
-    fun trashFilterFitsAtLargeFontAndShowsTheEmptyTrashState() {
+    fun trashShowsAnAccessibleBackActionAndNoCategories() {
         val actions = mutableListOf<OrdersAction>()
         setOrders(
-            state = OrdersUiState(query = OrdersQuery(filter = OrdersFilter.TRASH), listState = DlaFlowUiState.Empty, supportsTrash = true),
+            state = OrdersUiState(
+                query = OrdersQuery(filter = OrdersFilter.TRASH),
+                listState = DlaFlowUiState.Empty,
+                supportsTrash = true,
+            ),
             actions = actions,
             screenWidthDp = 360,
             fontScale = 1.3f,
             dark = true,
         )
 
-        val trash = filterNode("Kosz").assertIsDisplayed()
-        trash.assertHeightIsAtLeast(48.dp)
-        val bounds = trash.fetchSemanticsNode().boundsInRoot
-        val viewport = composeRule.onNodeWithTag("orders_test_viewport").fetchSemanticsNode().boundsInRoot
-        assertTrue(bounds.left >= viewport.left && bounds.right <= viewport.right)
+        composeRule.onNodeWithText("Kosz").assertIsDisplayed()
+        assertTextHasNoVisualOverflow("Kosz")
         composeRule.onNodeWithText("Kosz jest pusty").assertIsDisplayed()
-        filterNode("Wszystkie").performClick()
+        composeRule.onNodeWithTag("orders_categories").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Otwórz kosz zamówień").assertDoesNotExist()
+        assertHeaderAction("Odśwież")
+        assertHeaderAction("Wróć do zamówień").performClick()
         composeRule.runOnIdle { assertEquals(listOf(OrdersAction.FilterChanged(OrdersFilter.ALL)), actions) }
     }
 
     @Test
-    fun movingAnOrderRequiresConfirmationAndUsesTheFolderIdentifier() {
+    fun activeOrderDetailDoesNotOfferMovingToTrash() {
         val actions = mutableListOf<OrdersAction>()
         val detail = orderDetail("Nowe").copy(canChangeFolder = true, folderOrderId = "internal-order-id")
         setOrders(
@@ -123,12 +130,10 @@ class OrdersFeatureScreenTest {
             screenWidthDp = 412,
         )
 
-        composeRule.onNodeWithText("Przenieś do kosza").performClick()
-        composeRule.onNodeWithText("Anuluj").performClick()
+        composeRule.onNodeWithText("Szczegóły zamówienia").assertIsDisplayed()
+        composeRule.onNodeWithText("Przenieś do kosza").assertDoesNotExist()
+        composeRule.onNodeWithText("Przywróć zamówienie").assertDoesNotExist()
         composeRule.runOnIdle { assertTrue(actions.isEmpty()) }
-        composeRule.onNodeWithText("Przenieś do kosza").performClick()
-        composeRule.onNodeWithText("Potwierdź").performClick()
-        composeRule.runOnIdle { assertEquals(listOf(OrdersAction.ChangeFolder("internal-order-id", true)), actions) }
     }
 
     @Test
@@ -149,66 +154,90 @@ class OrdersFeatureScreenTest {
     }
 
     @Test
-    fun largeFontUsesTwoColumnThreeFilterLayoutWithoutOverflow() {
+    fun largeFontKeepsFourCountedCategoriesInOneScrollableRow() {
+        val actions = mutableListOf<OrdersAction>()
         setOrders(
-            state = contentState(),
-            actions = mutableListOf(),
+            state = contentState().copy(filterCounts = categoryCounts, supportsTrash = true),
+            actions = actions,
             screenWidthDp = 360,
             fontScale = 1.3f,
         )
 
-        val allTop = filterNode("Wszystkie")
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .top
-        val newTop = filterNode("Nowe")
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .top
-        val toShipTop = filterNode("Do wysyłki")
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .top
+        composeRule.onNodeWithText("Zamówienia").assertIsDisplayed()
+        assertTextHasNoVisualOverflow("Zamówienia")
+        assertHeaderAction("Odśwież").performClick()
+        assertHeaderAction("Otwórz kosz zamówień").performClick()
+        composeRule.onNodeWithContentDescription("Wróć do zamówień").assertDoesNotExist()
 
-        assertEquals(allTop, newTop, 0f)
-        assertTrue(toShipTop > allTop)
-        val viewport = composeRule.onNodeWithTag("orders_test_viewport")
-            .fetchSemanticsNode()
-            .boundsInRoot
-        listOf("Wszystkie", "Nowe", "Do wysyłki").forEach { label ->
-            val bounds = filterNode(label).fetchSemanticsNode().boundsInRoot
-            assertTrue("Filter '$label' extends left of viewport", bounds.left >= viewport.left)
-            assertTrue("Filter '$label' extends right of viewport", bounds.right <= viewport.right)
+        val viewport = composeRule.onNodeWithTag("orders_test_viewport").getUnclippedBoundsInRoot()
+        assertEquals(360f, (viewport.right - viewport.left).value, 1f)
+        val categories = composeRule.onNodeWithTag("orders_categories").assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onAllNodes(categoryChipMatcher).assertCountEquals(4)
+        val all = filterNode("Wszystkie").assertIsSelected().getUnclippedBoundsInRoot()
+        val overdue = filterNode("Po terminie").assertIsNotSelected()
+        assertTrue(overdue.getUnclippedBoundsInRoot().right > categories.right)
+
+        categoryLabels.zip(listOf("1204", "0", "37", "12")).forEach { (label, count) ->
+            filterNode(label).performScrollTo()
+            val bounds = assertCategoryChip(label, count)
+            assertEquals(all.top.value, bounds.top.value, 1f)
         }
-        composeRule.onNodeWithText("Problemy").assertDoesNotExist()
-        composeRule.onNodeWithText("Wiadomości").assertDoesNotExist()
+        assertTrue(filterNode("Wszystkie").getUnclippedBoundsInRoot().left < all.left)
+        composeRule.onAllNodesWithText("1204", useUnmergedTree = true).assertCountEquals(1)
+        overdue.performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(
+                listOf(
+                    OrdersAction.Refresh,
+                    OrdersAction.FilterChanged(OrdersFilter.TRASH),
+                    OrdersAction.FilterChanged(OrdersFilter.OVERDUE),
+                ),
+                actions,
+            )
+        }
     }
 
     @Test
-    fun largeFontWideScreenKeepsThreeColumnFilterLayout() {
+    fun categoriesFitInOneRowAt412DpWithoutCountsOrTrashSupport() {
+        val actions = mutableListOf<OrdersAction>()
+        setOrders(contentState(), actions, screenWidthDp = 412)
+
+        val viewport = composeRule.onNodeWithTag("orders_test_viewport").getUnclippedBoundsInRoot()
+        assertEquals(412f, (viewport.right - viewport.left).value, 1f)
+        composeRule.onAllNodes(categoryChipMatcher).assertCountEquals(4)
+        assertSingleCategoryRow(categoryLabels.map { assertCategoryChip(it) })
+        composeRule.onNodeWithContentDescription("Otwórz kosz zamówień").assertDoesNotExist()
+        filterNode("Nowe").performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(OrdersAction.FilterChanged(OrdersFilter.NEW)), actions)
+        }
+    }
+
+    @Test
+    fun countedCategoriesFitInOneRowAt600DpInDarkMode() {
         setOrders(
-            state = contentState(),
+            state = contentState().copy(
+                query = OrdersQuery(filter = OrdersFilter.TO_SHIP),
+                filterCounts = categoryCounts,
+            ),
             actions = mutableListOf(),
             screenWidthDp = 600,
             fontScale = 1.3f,
+            dark = true,
         )
 
-        val newTop = composeRule.onNode(
-            hasText("Nowe") and
-                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
+        val viewport = composeRule.onNodeWithTag("orders_test_viewport").getUnclippedBoundsInRoot()
+        assertEquals(600f, (viewport.right - viewport.left).value, 1f)
+        composeRule.onAllNodes(categoryChipMatcher).assertCountEquals(4)
+        filterNode("Do wysyłki").assertIsSelected()
+        assertSingleCategoryRow(
+            categoryLabels.zip(listOf("1204", "0", "37", "12")).map { (label, count) ->
+                assertCategoryChip(label, count)
+            },
         )
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .top
-        val shippingTop = composeRule.onNode(
-            hasText("Do wysyłki") and
-                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
-        )
-            .fetchSemanticsNode()
-            .boundsInRoot
-            .top
-
-        assertEquals(newTop, shippingTop, 0f)
     }
 
     @Test
@@ -334,14 +363,13 @@ class OrdersFeatureScreenTest {
         setOrders(
             state = contentState().copy(isRefreshing = true),
             actions = mutableListOf(),
-            leadLoadingContent = { Text("orders-kpi-skeleton") },
         )
 
         composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Odśwież").assertIsNotEnabled()
         composeRule.onNodeWithTag("orders_refresh_overlay").assertDoesNotExist()
         composeRule.onNodeWithText("Odświeżam zamówienia").assertDoesNotExist()
         composeRule.onNodeWithText("Klient testowy").assertDoesNotExist()
-        composeRule.onNodeWithText("orders-kpi-skeleton").assertIsDisplayed()
         composeRule.onNodeWithTag("orders_list_skeleton").assertIsDisplayed()
     }
 
@@ -380,7 +408,10 @@ class OrdersFeatureScreenTest {
         composeRule.onNodeWithText("Anulowane", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Zamówiono", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Wyślij do", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Po terminie", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNode(
+            hasText("Po terminie", substring = true) and !isInOrdersCategories,
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
     }
 
     @Test
@@ -477,24 +508,6 @@ class OrdersFeatureScreenTest {
 
         composeRule.onNodeWithText("Paczkomat", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("+48 100 200 300", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun filterHasRadioRoleMinimumTargetAndEmitsTypedAction() {
-        val actions = mutableListOf<OrdersAction>()
-        setOrders(contentState(), actions)
-
-        val filter = composeRule.onNode(
-            hasText("Nowe") and
-                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
-        )
-        filter.assertHeightIsAtLeast(48.dp)
-        filter.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-        filter.performClick()
-
-        composeRule.runOnIdle {
-            assertEquals(listOf(OrdersAction.FilterChanged(OrdersFilter.NEW)), actions)
-        }
     }
 
     @Test
@@ -674,32 +687,36 @@ class OrdersFeatureScreenTest {
         fontScale: Float = 1f,
         screenWidthDp: Int? = null,
         dark: Boolean = false,
-        leadLoadingContent: @Composable () -> Unit = {},
     ) {
         composeRule.setContent {
             DlaFlowTheme(dark = dark) { colors ->
-                val density = LocalDensity.current
-                val configuration = Configuration(LocalConfiguration.current).apply {
-                    screenWidthDp?.let { this.screenWidthDp = it }
-                }
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, fontScale),
-                    LocalConfiguration provides configuration,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .then(screenWidthDp?.let { Modifier.width(it.dp) } ?: Modifier)
-                            .testTag("orders_test_viewport")
-                            .verticalScroll(rememberScrollState()),
+                BoxWithConstraints {
+                    val density = LocalDensity.current
+                    // Give wide layouts their requested constraints even on the phone emulator.
+                    val viewportScale = screenWidthDp?.let {
+                        (maxWidth.value / it).coerceAtMost(1f)
+                    } ?: 1f
+                    val configuration = Configuration(LocalConfiguration.current).apply {
+                        screenWidthDp?.let { this.screenWidthDp = it }
+                    }
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density.density * viewportScale, fontScale),
+                        LocalConfiguration provides configuration,
                     ) {
-                        OrdersFeatureScreen(
-                            colors = colors,
-                            state = state,
-                            thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> null },
-                            leadContent = { Text("lead-content") },
-                            leadLoadingContent = leadLoadingContent,
-                            onAction = actions::add,
-                        )
+                        Column(
+                            modifier = Modifier
+                                .then(screenWidthDp?.let { Modifier.width(it.dp) } ?: Modifier)
+                                .testTag("orders_test_viewport")
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            OrdersFeatureScreen(
+                                colors = colors,
+                                state = state,
+                                thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> null },
+                                leadContent = { Text("lead-content") },
+                                onAction = actions::add,
+                            )
+                        }
                     }
                 }
             }
@@ -710,24 +727,66 @@ class OrdersFeatureScreenTest {
         listState = DlaFlowUiState.Content(ordersContent()),
     )
 
-    private fun assertTextHasNoVisualOverflow(text: String) {
+    private fun assertTextHasNoVisualOverflow(text: String, matcher: SemanticsMatcher = hasText(text)) {
         val layouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(text, useUnmergedTree = true)
+        composeRule.onNode(matcher, useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
                 action(layouts)
             }
         val layout = layouts.single()
+        // Text(String) reconstructs MultiParagraph for semantics using the parent's maximum
+        // width, while layout.size belongs to its intrinsic Paragraph measurement.
+        // Check the actual line edges and ellipsis instead of comparing those container widths.
         assertFalse(
             "Text '$text' has visual overflow: size=${layout.size}, lines=${layout.lineCount}, " +
-                "width=${layout.didOverflowWidth}, height=${layout.didOverflowHeight}",
-            layout.hasVisualOverflow,
+                "width=${layout.didOverflowWidth}, height=${layout.didOverflowHeight}, " +
+                "paragraphWidth=${layout.multiParagraph.width}, lineRight=${layout.getLineRight(0)}, " +
+                "constraints=${layout.layoutInput.constraints}",
+            layout.didOverflowHeight || (0 until layout.lineCount).any { line ->
+                layout.isLineEllipsized(line) || layout.getLineLeft(line) < -1f ||
+                    layout.getLineRight(line) > layout.size.width + 1f
+            },
         )
     }
 
-    private fun filterNode(label: String) = composeRule.onNode(
-        hasText(label) and
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
-    )
+    private fun filterNode(label: String) = composeRule.onNode(categoryChipMatcher and hasText(label))
+
+    private fun assertSingleCategoryRow(bounds: List<DpRect>) {
+        bounds.zipWithNext().forEach { (first, second) ->
+            assertEquals(first.top.value, second.top.value, 1f)
+            assertTrue(first.right < second.left)
+        }
+    }
+
+    private fun assertCategoryChip(label: String, count: String? = null): DpRect {
+        val chip = filterNode(label)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+        val expectedText = listOfNotNull(label, count).map { AnnotatedString(it) }
+        chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, expectedText))
+        assertTextHasNoVisualOverflow(label, hasText(label) and isInOrdersCategories)
+        count?.let { assertTextHasNoVisualOverflow(it, hasText(it) and isInOrdersCategories) }
+
+        val bounds = chip.getUnclippedBoundsInRoot()
+        val categories = composeRule.onNodeWithTag("orders_categories").getUnclippedBoundsInRoot()
+        assertTrue("Category '$label' is clipped on the left", bounds.left >= categories.left - 1.dp)
+        assertTrue("Category '$label' is clipped on the right", bounds.right <= categories.right + 1.dp)
+        return bounds
+    }
+
+    private fun assertHeaderAction(description: String) = composeRule.onNodeWithContentDescription(description)
+        .assertIsDisplayed()
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        .assert(hasClickAction())
+        .assertHeightIsAtLeast(48.dp)
+        .assertWidthIsAtLeast(48.dp)
+        .apply {
+            val bounds = getUnclippedBoundsInRoot()
+            val viewport = composeRule.onNodeWithTag("orders_test_viewport").getUnclippedBoundsInRoot()
+            assertTrue("Header action '$description' extends left of the viewport", bounds.left >= viewport.left)
+            assertTrue("Header action '$description' extends right of the viewport", bounds.right <= viewport.right)
+        }
 
     private fun orderDetail(status: String) = OrderDetailContent(
         id = "order-1",

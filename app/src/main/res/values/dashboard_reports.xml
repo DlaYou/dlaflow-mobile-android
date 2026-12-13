@@ -1,0 +1,11 @@
+<resources>
+    <string name="dashboard_reports_title">Raporty</string>
+    <string name="dashboard_reports_subtitle">Przychód z zamówień</string>
+    <string name="dashboard_reports_back">Wróć do pulpitu</string>
+    <string name="dashboard_reports_today">Dzisiaj</string>
+    <string name="dashboard_reports_week">Ostatnie 7 dni</string>
+    <string name="dashboard_reports_day">Dzień</string>
+    <string name="dashboard_reports_revenue">Przychód</string>
+    <string name="dashboard_reports_order_count">Zamówienia: %1$d</string>
+    <string name="dashboard_reports_unavailable">Odśwież pulpit, aby zobaczyć raport.</string>
+</resources>

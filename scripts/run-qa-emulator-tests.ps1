@@ -25,7 +25,7 @@ $smokeTests = @(
     "pl.dlaflow.mobile.feature.dashboard.DashboardFeatureScreenTest#noAccessHidesQuickActionsAndRetry"
     "pl.dlaflow.mobile.feature.messages.MessagesFeatureScreenTest#listShowsServerCountsStatusBadgesAndReservedSourceSlots"
     "pl.dlaflow.mobile.feature.messages.MessagesFeatureScreenTest#detailPaginationFailureOffersRetryAction"
-    "pl.dlaflow.mobile.feature.orders.OrdersFeatureScreenTest#largeFontUsesTwoColumnThreeFilterLayoutWithoutOverflow"
+    "pl.dlaflow.mobile.feature.orders.OrdersFeatureScreenTest#largeFontKeepsFourCountedCategoriesInOneScrollableRow"
     "pl.dlaflow.mobile.feature.orders.OrdersFeatureScreenTest#orderRowIsAccessibleButtonAndEmitsOpenOrder"
     "pl.dlaflow.mobile.feature.orders.OrdersFeatureScreenTest#detailLoadingStillShowsCloseAndEmitsCloseDetail"
     "pl.dlaflow.mobile.feature.orders.OrdersFeatureScreenTest#offlineRetainsRowsAndRetryEmitsTypedAction"
