@@ -11,11 +11,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -835,7 +837,7 @@ private fun AssistantContent(
                         mobileProductVariantsLoading = mobileProductVariantsLoading,
                         mobileProductsReadOnly = mobileProductsReadOnly,
                         mobileProductsNoAccess = mobileProductsNoAccess,
-                        onRefresh = { onDashboardAction(DashboardAction.Refresh) },
+                        onRefresh = onRefreshCurrentTab,
                         onProductsSearchChange = onProductsSearchChange,
                         onProductsFilterChange = onProductsFilterChange,
                         onLoadMoreProducts = onLoadMoreProducts,
@@ -925,7 +927,12 @@ private fun ProductsTab(
         }
     }
 
-    SectionTitle(colors, "Produkty", productsSummary(mobileProductsTotal, mobileProducts.size, mobileProductsLoading, mobileProductsReadOnly, mobileProductsNoAccess))
+    ProductListHeader(
+        colors = colors,
+        summary = productsSummary(mobileProductsTotal, mobileProducts.size, mobileProductsLoading, mobileProductsReadOnly, mobileProductsNoAccess),
+        refreshing = mobileProductsLoading,
+        onRefresh = onRefresh,
+    )
     ProductSearchField(
         colors = colors,
         value = mobileProductsSearch,
@@ -1009,46 +1016,47 @@ private fun ProductSearchField(
 }
 
 @Composable
-private fun ProductFilterChips(
+internal fun ProductListHeader(
     colors: DlaFlowComposeColors,
-    selected: MobileProductFilter,
-    onFilterChange: (MobileProductFilter) -> Unit,
+    summary: String,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MobileProductFilter.entries.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { filter ->
-                    ProductFilterChip(
-                        colors = colors,
-                        label = filter.label,
-                        selected = filter == selected,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onFilterChange(filter) },
-                    )
-                }
-                if (row.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            DlaFlowScreenHeader(colors, "Produkty", summary)
         }
+        DlaFlowHeaderIconButton(
+            colors = colors,
+            icon = Icons.Rounded.Refresh,
+            contentDescription = "Odśwież produkty",
+            enabled = !refreshing,
+            onClick = onRefresh,
+        )
     }
 }
 
 @Composable
-private fun ProductFilterChip(
+internal fun ProductFilterChips(
     colors: DlaFlowComposeColors,
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+    selected: MobileProductFilter,
+    onFilterChange: (MobileProductFilter) -> Unit,
 ) {
-    DlaFlowFilterChip(
-        colors = colors,
-        label = label,
-        selected = selected,
-        modifier = modifier,
-        onClick = onClick,
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("products_categories").horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MobileProductFilter.entries.forEach { filter ->
+            DlaFlowFilterChip(
+                colors = colors,
+                label = filter.label,
+                selected = filter == selected,
+                modifier = Modifier.width(IntrinsicSize.Max),
+                tabStyle = true,
+                onClick = { onFilterChange(filter) },
+            )
+        }
+    }
 }
 
 @Composable

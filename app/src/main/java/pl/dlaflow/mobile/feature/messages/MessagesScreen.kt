@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,7 +85,6 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowPrimaryButton
-import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusBadge
@@ -154,7 +154,23 @@ private fun MessagesInboxScreen(
 ) {
     var filtersDialogOpen by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        DlaFlowScreenHeader(colors, "Wiadomości", "Rozmowy z klientami z panelu DlaFlow")
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Wiadomości",
+                color = colors.textStrong,
+                fontSize = 16.5.sp,
+                fontFamily = DlaFlowInter,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.weight(1f),
+            )
+            DlaFlowHeaderIconButton(
+                colors = colors,
+                icon = Icons.Rounded.Refresh,
+                contentDescription = "Odśwież wiadomości",
+                enabled = !state.isRefreshing && state.activeListRequestId == null && state.listState != DlaFlowUiState.Loading,
+                onClick = { onAction(MessagesAction.Refresh) },
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             DlaFlowSearchField(
                 colors = colors,
@@ -242,6 +258,7 @@ private fun MessagesFilterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("messages_categories")
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -250,8 +267,9 @@ private fun MessagesFilterRow(
                 colors = colors,
                 label = messagesFilterLabel(filter),
                 selected = query.filter == filter,
-                compact = true,
-                count = state.listContentOrNull()?.countFor(filter) ?: 0,
+                modifier = Modifier.width(IntrinsicSize.Max),
+                tabStyle = true,
+                count = state.listContentOrNull()?.countFor(filter),
                 onClick = { onAction(MessagesAction.FilterChanged(filter)) },
             )
         }
@@ -288,6 +306,7 @@ private fun MessagesChannelDialog(
                         colors = colors,
                         label = messagesChannelLabel(channel),
                         selected = selectedChannel == channel,
+                        tabStyle = true,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onSelect(channel) },
                     )
