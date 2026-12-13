@@ -202,6 +202,14 @@ class MainActivity : ComponentActivity() {
             executor = executor,
             postToMain = { action -> runOnUiThread(action) },
             onFeedback = ::handleOrdersFeedback,
+            onFolderChanged = ::refreshDashboardIfIdle,
+            onFolderChangeUnauthorized = { error ->
+                confirmRevokedSession(
+                    error = error,
+                    fallbackMessage = getString(R.string.orders_folder_change_failed_title),
+                    showNonAuthStatus = false,
+                )
+            },
             onUnauthorized = ::handleOrdersUnauthorized,
         )
     }
@@ -322,18 +330,6 @@ class MainActivity : ComponentActivity() {
     private var savedSessionRetryAttempt = 0
     private var sessionUiState by mutableStateOf(MobileSessionUiState.PAIRING)
     private var session by mutableStateOf<MobileSession?>(null)
-    private val dataRefreshController by lazy {
-        MobileDataRefreshController(
-            postDelayed = dispatchHandler::postDelayed,
-            removeCallbacks = dispatchHandler::removeCallbacks,
-            refreshDashboard = ::refreshDashboardIfIdle,
-            refreshOrders = ::refreshOrdersIfIdle,
-            refreshNotifications = ::refreshNotificationsIfIdle,
-            refreshMessages = ::refreshMessagesIfIdle,
-            selectedTab = { selectedTab },
-            intervalMs = dataRefreshIntervalMs,
-        )
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -403,7 +399,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         dispatchHandler.removeCallbacks(savedSessionRetryRunnable)
-        dataRefreshController.stop()
         stopPhotoTaskDispatchPolling()
         clearGalleryUploadQueue()
         photoTasksCoordinator.reset()
@@ -434,7 +429,6 @@ class MainActivity : ComponentActivity() {
                 }
                 return
             }
-            dataRefreshController.start()
         } else if (session != null) {
             retrySavedSessionVerification()
         }
@@ -450,7 +444,6 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         appInForeground = false
         dispatchHandler.removeCallbacks(savedSessionRetryRunnable)
-        dataRefreshController.stop()
         super.onPause()
     }
 
@@ -1080,9 +1073,6 @@ class MainActivity : ComponentActivity() {
         }
         session = verifiedSession
         sessionUiState = MobileSessionUiState.CONNECTED
-        if (appInForeground) {
-            dataRefreshController.start()
-        }
         scannerCoordinator.resumePendingLaunch(verifiedSession.token)
         syncPushInstallation(verifiedSession)
         render()
@@ -1094,7 +1084,7 @@ class MainActivity : ComponentActivity() {
             requestNotificationPermissionIfNeeded()
             DlaFlowBackgroundSyncService.start(this)
             startPhotoTaskDispatchPolling()
-            dashboardCoordinator.refresh(verifiedSession.token, showFeedback = false)
+            refreshDashboardIfIdle()
             notificationsCoordinator.refresh(verifiedSession.token, allowUnauthorizedRetry = false)
             messagesCoordinator.refresh(verifiedSession.token, allowUnauthorizedRetry = false)
             photoTasksCoordinator.refresh(verifiedSession.token)
@@ -1145,9 +1135,6 @@ class MainActivity : ComponentActivity() {
         savedSessionRetryAttempt = 0
         sessionUiState = MobileSessionUiState.CONNECTED
         dispatchHandler.removeCallbacks(savedSessionRetryRunnable)
-        if (appInForeground) {
-            dataRefreshController.start()
-        }
         syncPushInstallation(nextSession)
         pairingStateHolder.reset()
         render()
@@ -1157,7 +1144,7 @@ class MainActivity : ComponentActivity() {
             requestNotificationPermissionIfNeeded()
             DlaFlowBackgroundSyncService.start(this)
             startPhotoTaskDispatchPolling()
-            dashboardCoordinator.refresh(nextSession.token, showFeedback = false)
+            refreshDashboardIfIdle()
             notificationsCoordinator.refresh(nextSession.token, allowUnauthorizedRetry = false)
             messagesCoordinator.refresh(nextSession.token, allowUnauthorizedRetry = false)
             photoTasksCoordinator.refresh(nextSession.token)
@@ -1424,29 +1411,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun refreshOrdersIfIdle() {
-        ensureOrdersLoaded(showFeedback = false)
-    }
-
-    private fun refreshNotificationsIfIdle() {
-        val currentSession = session ?: return
-        if (notificationsStateHolder.state.activeLoadRequestId == null) {
-            notificationsCoordinator.refresh(currentSession.token, allowUnauthorizedRetry = false)
-        }
-    }
-
-    private fun refreshMessagesIfIdle() {
-        val currentSession = session ?: return
-        val state = messagesStateHolder.state
-        if (state.route is MessagesRoute.Detail) {
-            if (state.activeMutationRequestId == null && state.detailContentOrNull() != null) {
-                messagesCoordinator.refreshThread(currentSession.token, allowUnauthorizedRetry = false)
-            }
-        } else if (state.activeListRequestId == null) {
-            messagesCoordinator.refresh(currentSession.token, allowUnauthorizedRetry = false)
-        }
-    }
-
     private fun ensureMessagesLoaded(refreshExisting: Boolean = true) {
         val currentSession = session ?: return
         val state = messagesStateHolder.state
@@ -1539,6 +1503,11 @@ class MainActivity : ComponentActivity() {
             )
 
             OrdersAction.CloseDetail -> ordersCoordinator.closeDetail()
+            is OrdersAction.ChangeFolder -> ordersCoordinator.changeFolder(
+                token = currentSession.token,
+                orderId = action.orderId,
+                inTrash = action.inTrash,
+            )
             OrdersAction.Retry -> when (val route = ordersStateHolder.state.route) {
                 OrdersRoute.List -> ordersCoordinator.refreshList(currentSession.token, showFeedback = true)
                 is OrdersRoute.Detail -> ordersCoordinator.loadDetail(
@@ -2972,7 +2941,6 @@ class MainActivity : ComponentActivity() {
         savedSessionVerificationInFlight = false
         savedSessionRetryAttempt = 0
         startupHasSavedSession = false
-        dataRefreshController.stop()
         sessionStore.clearSession()
         MobileImageCache.clearAll(cacheDir)
         DlaFlowBackgroundSyncService.stop(this)
@@ -3412,7 +3380,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val dispatchPollIntervalMs = 5_000L
-        private const val dataRefreshIntervalMs = 60_000L
         private const val extraSmokeApiUrl = "pl.dlaflow.mobile.SMOKE_API_URL"
         private const val extraSmokePairingCode = "pl.dlaflow.mobile.SMOKE_PAIRING_CODE"
         private const val extraSmokePairingDeviceName = "pl.dlaflow.mobile.SMOKE_PAIRING_DEVICE_NAME"

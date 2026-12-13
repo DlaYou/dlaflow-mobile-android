@@ -1,6 +1,7 @@
 package pl.dlaflow.mobile.feature.orders
 
 import java.util.concurrent.Executor
+import pl.dlaflow.mobile.core.network.MobileApiException
 
 internal enum class OrdersFeedback {
     LIST_LOADING,
@@ -26,6 +27,8 @@ internal class OrdersCoordinator(
     private val postToMain: (() -> Unit) -> Unit,
     private val onFeedback: (OrdersFeedback) -> Unit,
     private val onUnauthorized: (Throwable, OrdersLoadOperation, Boolean, () -> Unit) -> Unit,
+    private val onFolderChangeUnauthorized: (Throwable) -> Unit = {},
+    private val onFolderChanged: () -> Unit = {},
 ) {
     fun resetList(
         token: String,
@@ -141,6 +144,30 @@ internal class OrdersCoordinator(
     fun closeDetail() {
         stateHolder.closeDetail()
         onFeedback(OrdersFeedback.DETAIL_CLOSED)
+    }
+
+    fun changeFolder(token: String, orderId: String, inTrash: Boolean) {
+        val change = stateHolder.beginFolderChange(orderId, inTrash) ?: return
+        executor.execute {
+            runCatching { gateway.changeFolder(token, orderId, inTrash) }
+                .onSuccess {
+                    postToMain {
+                        if (stateHolder.acceptFolderChange(change, ordersFolderSuccessMessage(inTrash))) {
+                            refreshList(token, showFeedback = false)
+                            onFolderChanged()
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    postToMain {
+                        if (stateHolder.acceptFolderChangeFailure(change, ordersFolderFailureMessage(error)) &&
+                            error is MobileApiException && error.statusCode == 401
+                        ) {
+                            onFolderChangeUnauthorized(error)
+                        }
+                    }
+                }
+        }
     }
 
     fun reset() {

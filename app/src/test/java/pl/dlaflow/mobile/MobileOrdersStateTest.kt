@@ -46,6 +46,10 @@ class MobileOrdersStateTest {
             "limit=20&offset=0&filter=messages",
             buildMobileOrdersQuery("", MobileOrderFilter.MESSAGES),
         )
+        assertEquals(
+            "limit=20&offset=20&search=ORD+42&filter=trash",
+            buildMobileOrdersQuery("ORD 42", MobileOrderFilter.TRASH, offset = 20),
+        )
     }
 
     @Test

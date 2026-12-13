@@ -16,6 +16,7 @@ internal class OrdersStateHolder {
     private var activeDetailSessionKey: String? = null
     private var pendingListUnauthorizedRequestId: Long? = null
     private var pendingDetailUnauthorizedRequestId: Long? = null
+    private var activeFolderChange: OrdersFolderChange? = null
 
     fun beginListReset(sessionKey: String, query: OrdersQuery): OrdersListRequest {
         invalidateDetail()
@@ -24,6 +25,8 @@ internal class OrdersStateHolder {
             query = query,
             listState = DlaFlowUiState.Loading,
             activeListRequestId = request.requestId,
+            supportsTrash = state.supportsTrash,
+            isChangingFolder = activeFolderChange != null,
         )
         return request
     }
@@ -69,6 +72,7 @@ internal class OrdersStateHolder {
             detailState = DlaFlowUiState.Loading,
             activeDetailRequestId = request.requestId,
             transientMessage = null,
+            folderChangeMessage = null,
         )
         return request
     }
@@ -83,6 +87,7 @@ internal class OrdersStateHolder {
         finishList(
             listState = if (accepted.items.isEmpty()) DlaFlowUiState.Empty else DlaFlowUiState.Content(accepted),
         )
+        state = state.copy(supportsTrash = accepted.supportsTrash)
         return true
     }
 
@@ -209,14 +214,63 @@ internal class OrdersStateHolder {
             detailState = null,
             activeDetailRequestId = null,
             transientMessage = null,
+            folderChangeMessage = null,
         )
     }
+
+    fun beginFolderChange(orderId: String, inTrash: Boolean): OrdersFolderChange? {
+        val detail = (state.detailState as? DlaFlowUiState.Content)?.data ?: return null
+        if (activeFolderChange != null || !detail.canChangeFolder || detail.folderOrderId.isBlank() ||
+            detail.folderOrderId != orderId || detail.inTrash == inTrash
+        ) return null
+
+        val change = OrdersFolderChange(orderId, detail.orderNumber, inTrash)
+        activeFolderChange = change
+        state = state.copy(isChangingFolder = true, folderChangeMessage = null)
+        return change
+    }
+
+    fun acceptFolderChange(change: OrdersFolderChange, message: DlaFlowUiMessage): Boolean {
+        if (!finishFolderChange(change)) return false
+        if (isViewingChangedOrder(change)) closeDetail()
+
+        val content = state.listContentOrNull()
+        val folderMatches = (state.query.filter == OrdersFilter.TRASH) == change.inTrash
+        if (content != null && !folderMatches) {
+            val remaining = content.items.filterNot { it.orderNumber == change.orderNumber }
+            if (remaining.size < content.items.size) {
+                state = state.copy(listState = DlaFlowUiState.Content(content.copy(items = remaining, nextOffset = null)))
+            }
+        }
+        if (state.route == OrdersRoute.List) state = state.copy(folderChangeMessage = message)
+        return true
+    }
+
+    fun acceptFolderChangeFailure(change: OrdersFolderChange, message: DlaFlowUiMessage): Boolean {
+        if (!finishFolderChange(change)) return false
+        if (isViewingChangedOrder(change) || state.route == OrdersRoute.List) {
+            state = state.copy(folderChangeMessage = message)
+        }
+        return true
+    }
+
+    private fun finishFolderChange(change: OrdersFolderChange): Boolean {
+        if (activeFolderChange !== change) return false
+        activeFolderChange = null
+        state = state.copy(isChangingFolder = false)
+        return true
+    }
+
+    private fun isViewingChangedOrder(change: OrdersFolderChange): Boolean =
+        state.route == OrdersRoute.Detail(change.orderNumber) ||
+            state.detailContentOrNull()?.folderOrderId == change.orderId
 
     fun reset() {
         activeListSessionKey = null
         activeDetailSessionKey = null
         pendingListUnauthorizedRequestId = null
         pendingDetailUnauthorizedRequestId = null
+        activeFolderChange = null
         state = OrdersUiState()
     }
 
@@ -314,6 +368,7 @@ internal class OrdersStateHolder {
         activeDetailSessionKey = null
         pendingListUnauthorizedRequestId = null
         pendingDetailUnauthorizedRequestId = null
+        activeFolderChange = null
         state = state.copy(
             listState = DlaFlowUiState.NoAccess,
             route = OrdersRoute.List,
@@ -323,6 +378,9 @@ internal class OrdersStateHolder {
             activeListRequestId = null,
             activeDetailRequestId = null,
             transientMessage = null,
+            supportsTrash = false,
+            isChangingFolder = false,
+            folderChangeMessage = null,
         )
     }
 
@@ -343,6 +401,7 @@ internal class OrdersStateHolder {
             items = merged.toList(),
             total = incoming.total,
             nextOffset = incoming.nextOffset,
+            supportsTrash = incoming.supportsTrash,
         )
     }
 

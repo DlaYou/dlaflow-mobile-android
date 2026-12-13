@@ -39,3 +39,23 @@ internal fun ordersSessionUnconfirmedMessage() = DlaFlowUiMessage(
     descriptionRes = R.string.orders_session_check_failed_description,
     retryable = true,
 )
+
+internal fun ordersFolderSuccessMessage(inTrash: Boolean): DlaFlowUiMessage {
+    val message = if (inTrash) R.string.orders_folder_moved_to_trash else R.string.orders_folder_restored
+    return DlaFlowUiMessage(titleRes = message, descriptionRes = message, retryable = false)
+}
+
+internal fun ordersFolderFailureMessage(error: Throwable): DlaFlowUiMessage = when {
+    error is MobileApiException && error.code == "ORDER_RESTORE_STOCK_UNAVAILABLE" -> DlaFlowUiMessage(
+        titleRes = R.string.orders_folder_restore_stock_title,
+        descriptionRes = R.string.orders_folder_restore_stock_description,
+        retryable = false,
+    )
+    error is MobileApiException && (error.statusCode == 401 || error.statusCode == 403) ->
+        mobileErrorToUiMessage(error).copy(retryable = false)
+    else -> DlaFlowUiMessage(
+        titleRes = R.string.orders_folder_change_failed_title,
+        descriptionRes = R.string.orders_folder_change_failed_description,
+        retryable = false,
+    )
+}

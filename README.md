@@ -113,10 +113,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/update-operator-emul
 
 The wrapper is for the active developer emulator only. It does not publish to the VPS, create a tag or change the production app.
 
-Run the complete instrumentation suite on QA:
+The command in the pre-push checks runs 12 smoke tests on QA. It covers orders, the scanner, dashboard, messages, and notification links. Run the affected test class for changes outside those scenarios:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-qa-emulator-tests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-qa-emulator-tests.ps1 -TestClass pl.dlaflow.mobile.feature.orders.OrdersFeatureScreenTest
+```
+
+Run the full instrumentation suite before releasing Android or when changing shared UI or navigation:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-qa-emulator-tests.ps1 -Full
 ```
 
 Do not run connected-device instrumentation, package clearing, test APK installation or application removal on the Operator emulator. Both scripts fail closed when the required role cannot be proven.

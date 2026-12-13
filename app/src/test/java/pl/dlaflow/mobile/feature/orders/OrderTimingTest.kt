@@ -3,6 +3,7 @@ package pl.dlaflow.mobile.feature.orders
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OrderTimingTest {
@@ -53,6 +54,7 @@ class OrderTimingTest {
                 shippedAt = "2026-08-18T14:00:00Z",
                 deliveredAt = "2026-08-19T09:00:00Z",
                 shippingDeadlineAt = "2026-08-20T12:00:00Z",
+                orderStatus = "Dostarczone",
                 zone = warsaw,
             ),
         )
@@ -67,6 +69,7 @@ class OrderTimingTest {
                 shippedAt = "2026-07-18T14:00:00Z",
                 deliveredAt = "",
                 shippingDeadlineAt = "2026-07-20T12:00:00Z",
+                orderStatus = "Wysłane",
                 zone = warsaw,
             ),
         )
@@ -81,7 +84,39 @@ class OrderTimingTest {
                 shippedAt = "",
                 deliveredAt = "",
                 shippingDeadlineAt = "2026-07-20T12:00:00Z",
+                orderStatus = "Do wysyłki",
                 zone = warsaw,
+            ),
+        )
+    }
+
+    @Test
+    fun `cancelled orders have no pending dispatch deadline`() {
+        listOf("Anulowane", "Anulowano", "CANCELLED", "canceled").forEach { status ->
+            assertNull(
+                status,
+                ordersShipmentTimingPresentation(
+                    shipmentStage = "",
+                    shippedAt = "",
+                    deliveredAt = "",
+                    shippingDeadlineAt = "2026-07-17T12:00:00Z",
+                    orderStatus = status,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `cancelled order retains recorded dispatch time`() {
+        val shippedAt = "2026-07-17T14:00:00Z"
+        assertEquals(
+            OrdersShipmentTimingPresentation(OrdersShipmentTimingKind.SHIPPED, timestamp = shippedAt),
+            ordersShipmentTimingPresentation(
+                shipmentStage = "transit",
+                shippedAt = shippedAt,
+                deliveredAt = "",
+                shippingDeadlineAt = "2026-07-17T12:00:00Z",
+                orderStatus = "Anulowane",
             ),
         )
     }
@@ -95,6 +130,7 @@ class OrderTimingTest {
                 shippedAt = "",
                 deliveredAt = "not-a-date",
                 shippingDeadlineAt = "2026-07-20T12:00:00Z",
+                orderStatus = "Dostarczone",
                 zone = warsaw,
             ),
         )

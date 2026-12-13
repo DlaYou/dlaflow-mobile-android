@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
@@ -86,6 +87,9 @@ internal fun OrdersFeatureScreen(
                 onClose = { onAction(OrdersAction.CloseDetail) },
                 onRetry = { onAction(OrdersAction.Retry) },
                 onOpenMessages = onOpenMessages,
+                onChangeFolder = { id, inTrash -> onAction(OrdersAction.ChangeFolder(id, inTrash)) },
+                isChangingFolder = state.isChangingFolder,
+                folderChangeMessage = state.folderChangeMessage,
             )
             return@Column
         }
@@ -105,6 +109,7 @@ internal fun OrdersFeatureScreen(
         OrdersFilterChips(
             colors = colors,
             selected = state.query.filter,
+            supportsTrash = state.supportsTrash,
             onFilterChange = { onAction(OrdersAction.FilterChanged(it)) },
         )
 
@@ -119,14 +124,25 @@ internal fun OrdersFeatureScreen(
             return@Column
         }
 
+        state.folderChangeMessage?.let { message ->
+            val succeeded = message.titleRes == message.descriptionRes
+            DlaFlowStateCard(
+                colors = colors,
+                icon = if (succeeded) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                iconColor = if (succeeded) colors.success else colors.orange,
+                title = stringResource(message.titleRes),
+                description = if (succeeded) "" else stringResource(message.descriptionRes),
+            )
+        }
+        val isTrash = state.query.filter == OrdersFilter.TRASH
         if (state.isRefreshing) {
-            leadLoadingContent()
+            if (!isTrash) leadLoadingContent()
             OrdersListSkeleton(colors)
         } else {
-            leadContent()
+            if (!isTrash) leadContent()
             when (val listState = state.listState) {
                 DlaFlowUiState.Loading -> OrdersListSkeleton(colors)
-                DlaFlowUiState.Empty -> OrdersEmptyState(colors)
+                DlaFlowUiState.Empty -> OrdersEmptyState(colors, isTrash)
                 is DlaFlowUiState.Content -> OrdersList(
                     colors = colors,
                     content = listState.data,
@@ -163,6 +179,7 @@ internal fun OrdersFeatureScreen(
 private fun OrdersFilterChips(
     colors: DlaFlowComposeColors,
     selected: OrdersFilter,
+    supportsTrash: Boolean,
     onFilterChange: (OrdersFilter) -> Unit,
 ) {
     val columnCount = if (ordersUsesCompactLayout()) {
@@ -170,8 +187,9 @@ private fun OrdersFilterChips(
     } else {
         3
     }
+    val filters = if (supportsTrash || selected == OrdersFilter.TRASH) visibleOrdersFilters + OrdersFilter.TRASH else visibleOrdersFilters
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        visibleOrdersFilters.chunked(columnCount).forEach { row ->
+        filters.chunked(columnCount).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { filter ->
                     DlaFlowFilterChip(
@@ -263,13 +281,13 @@ private fun OrdersListSkeleton(colors: DlaFlowComposeColors) {
 }
 
 @Composable
-private fun OrdersEmptyState(colors: DlaFlowComposeColors) {
+private fun OrdersEmptyState(colors: DlaFlowComposeColors, trash: Boolean = false) {
     DlaFlowStateCard(
         colors = colors,
         icon = Icons.Rounded.Search,
         iconColor = colors.textMuted,
-        title = stringResource(R.string.orders_empty_title),
-        description = stringResource(R.string.orders_empty_description),
+        title = stringResource(if (trash) R.string.orders_trash_empty_title else R.string.orders_empty_title),
+        description = stringResource(if (trash) R.string.orders_trash_empty_description else R.string.orders_empty_description),
     )
 }
 
@@ -517,10 +535,9 @@ private fun OrderStatusFields(colors: DlaFlowComposeColors, order: OrdersListIte
 
 @Composable
 private fun ordersUsesStackedStatusLayout(): Boolean {
-    val configuration = LocalConfiguration.current
+    val widthDp = LocalConfiguration.current.screenWidthDp
     val fontScale = LocalDensity.current.fontScale
-    return configuration.screenWidthDp <= 360 ||
-        (configuration.screenWidthDp < 480 && fontScale >= 1.2f)
+    return widthDp <= 360 || (widthDp < 480 && fontScale >= 1.2f)
 }
 
 @Composable
@@ -549,6 +566,7 @@ private fun ordersFilterLabel(filter: OrdersFilter): String = stringResource(
         OrdersFilter.OVERDUE -> R.string.orders_filter_overdue
         OrdersFilter.PROBLEMS -> R.string.orders_filter_problems
         OrdersFilter.MESSAGES -> R.string.orders_filter_messages
+        OrdersFilter.TRASH -> R.string.orders_filter_trash
     },
 )
 
@@ -676,7 +694,20 @@ private fun OrderTimingLine(colors: DlaFlowComposeColors, order: OrdersListItem)
         shippedAt = order.shippedAt,
         deliveredAt = order.deliveredAt,
         shippingDeadlineAt = order.shippingDeadlineAt,
+        orderStatus = order.status,
     )
+    val compact = ordersUsesCompactTimingLayout()
+    if (shipmentTiming == null) {
+        OrderTimelineEntry(
+            colors = colors,
+            label = stringResource(R.string.orders_label_ordered_at),
+            value = orderedAt.ifBlank { stringResource(R.string.orders_value_missing) },
+            tone = colors.textMuted,
+            showConnector = false,
+            showMarker = !compact,
+        )
+        return
+    }
     val shipmentLabel = when (shipmentTiming.kind) {
         OrdersShipmentTimingKind.DEADLINE -> stringResource(R.string.orders_label_shipping_deadline)
         OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
@@ -687,7 +718,7 @@ private fun OrderTimingLine(colors: DlaFlowComposeColors, order: OrdersListItem)
         OrdersShipmentTimingKind.DEADLINE -> ordersShippingDeadlineColor(colors, order.shippingDeadlineAt)
         OrdersShipmentTimingKind.SHIPPED, OrdersShipmentTimingKind.DELIVERED -> ordersFulfillmentStatusColor(colors, order)
     }
-    if (ordersUsesCompactTimingLayout()) {
+    if (compact) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

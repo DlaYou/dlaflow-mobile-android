@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +47,7 @@ import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowBackHeader
+import pl.dlaflow.mobile.core.designsystem.DlaFlowConfirmationDialog
 import pl.dlaflow.mobile.core.designsystem.DlaFlowKeyValue
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
@@ -49,6 +55,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowStateCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnail
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 import pl.dlaflow.mobile.core.designsystem.dlaFlowHexColor
+import pl.dlaflow.mobile.core.state.DlaFlowUiMessage
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
 
 internal fun orderMessagesPreview(messages: List<OrderMessage>): List<OrderMessage> =
@@ -63,6 +70,9 @@ internal fun OrderDetailPanel(
     onClose: () -> Unit,
     onRetry: () -> Unit,
     onOpenMessages: (String) -> Unit = {},
+    onChangeFolder: (String, Boolean) -> Unit = { _, _ -> },
+    isChangingFolder: Boolean = false,
+    folderChangeMessage: DlaFlowUiMessage? = null,
 ) {
     DlaFlowCard(colors, accent = true) {
         DlaFlowBackHeader(
@@ -74,9 +84,23 @@ internal fun OrderDetailPanel(
             backContentDescription = stringResource(R.string.orders_detail_back),
             onBack = onClose,
         )
+        folderChangeMessage?.let { message ->
+            DlaFlowStateCard(
+                colors = colors,
+                icon = Icons.Rounded.Warning,
+                iconColor = colors.orange,
+                title = stringResource(message.titleRes),
+                description = stringResource(message.descriptionRes),
+            )
+        }
         when (state) {
             null, DlaFlowUiState.Loading -> OrderDetailSkeleton(colors)
-            is DlaFlowUiState.Content -> OrderDetailContentBody(colors, state.data, thumbnailLoader, onOpenMessages)
+            is DlaFlowUiState.Content -> {
+                if (state.data.canChangeFolder && state.data.folderOrderId.isNotBlank()) {
+                    OrderFolderAction(colors, state.data, isChangingFolder, onChangeFolder)
+                }
+                OrderDetailContentBody(colors, state.data, thumbnailLoader, onOpenMessages)
+            }
             is DlaFlowUiState.Offline -> state.lastContent?.let { OrderDetailContentBody(colors, it, thumbnailLoader, onOpenMessages) }
                 ?: OrderDetailFailure(colors, state = state, onRetry = onRetry)
             is DlaFlowUiState.Error -> OrderDetailFailure(colors, state = state, onRetry = onRetry)
@@ -121,6 +145,41 @@ private fun OrderDetailFailure(
 }
 
 @Composable
+private fun OrderFolderAction(
+    colors: DlaFlowComposeColors,
+    order: OrderDetailContent,
+    isChangingFolder: Boolean,
+    onChangeFolder: (String, Boolean) -> Unit,
+) {
+    var showConfirmation by remember(order.folderOrderId, order.inTrash) { mutableStateOf(false) }
+    val actionLabel = stringResource(if (order.inTrash) R.string.orders_folder_restore else R.string.orders_folder_move_to_trash)
+    DlaFlowSecondaryButton(
+        colors = colors,
+        icon = if (order.inTrash) Icons.Rounded.Refresh else Icons.Rounded.Delete,
+        text = stringResource(R.string.orders_folder_changing).takeIf { isChangingFolder } ?: actionLabel,
+        enabled = !isChangingFolder,
+        onClick = { showConfirmation = true },
+    )
+    if (showConfirmation) {
+        DlaFlowConfirmationDialog(
+            colors = colors,
+            title = actionLabel,
+            description = stringResource(
+                if (order.inTrash) R.string.orders_folder_confirm_restore_description else R.string.orders_folder_confirm_trash_description,
+            ),
+            confirmLabel = stringResource(R.string.orders_folder_confirm),
+            dismissLabel = stringResource(R.string.orders_folder_cancel),
+            destructive = !order.inTrash,
+            onConfirm = {
+                showConfirmation = false
+                onChangeFolder(order.folderOrderId, !order.inTrash)
+            },
+            onDismiss = { showConfirmation = false },
+        )
+    }
+}
+
+@Composable
 private fun OrderDetailContentBody(
     colors: DlaFlowComposeColors,
     order: OrderDetailContent,
@@ -150,24 +209,26 @@ private fun OrderDetailContentBody(
             color = dlaFlowHexColor(order.statusColor) ?: ordersToneColor(colors, order.statusTone),
         )
         val shipment = order.shipments.firstOrNull()
-        val shipmentTiming = shipment?.let {
-            ordersShipmentTimingPresentation(
-                shipmentStage = it.stage,
-                shippedAt = it.shippedAt,
-                deliveredAt = it.deliveredAt,
-                shippingDeadlineAt = order.shippingDeadlineAt,
-            )
-        }
-        DlaFlowKeyValue(
-            colors,
-            when (shipmentTiming?.kind) {
+        val shipmentTiming = ordersShipmentTimingPresentation(
+            shipmentStage = shipment?.stage.orEmpty(),
+            shippedAt = shipment?.shippedAt.orEmpty(),
+            deliveredAt = shipment?.deliveredAt.orEmpty(),
+            shippingDeadlineAt = order.shippingDeadlineAt,
+            orderStatus = order.status,
+        )
+        if (shipmentTiming != null) {
+            val label = when (shipmentTiming.kind) {
                 OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
                 OrdersShipmentTimingKind.DELIVERED -> stringResource(R.string.orders_label_delivered_at)
-                else -> stringResource(R.string.orders_label_shipping_deadline)
-            },
-            shipmentTiming?.let { ordersShipmentTimingValue(it) } ?: order.shippingDeadlineAt.takeIf { it.isNotBlank() }?.let { ordersShippingDeadlineLabel(it) }
-                ?: stringResource(R.string.orders_deadline_unavailable),
-        )
+                OrdersShipmentTimingKind.DEADLINE -> stringResource(R.string.orders_label_shipping_deadline)
+            }
+            val value = if (shipment == null) {
+                ordersShippingDeadlineLabel(shipmentTiming.shippingDeadlineAt)
+            } else {
+                ordersShipmentTimingValue(shipmentTiming)
+            }
+            DlaFlowKeyValue(colors, label, value)
+        }
     }
     OrderDetailSection(colors, stringResource(R.string.orders_section_customer)) {
         DlaFlowKeyValue(colors, stringResource(R.string.orders_label_customer_name), order.customer.name.ifBlank { stringResource(R.string.orders_value_missing) })
@@ -191,18 +252,21 @@ private fun OrderDetailContentBody(
                     shippedAt = shipment.shippedAt,
                     deliveredAt = shipment.deliveredAt,
                     shippingDeadlineAt = order.shippingDeadlineAt,
+                    orderStatus = order.status,
                 )
-                val timingLabel = when (timing.kind) {
-                    OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
-                    OrdersShipmentTimingKind.DELIVERED -> stringResource(R.string.orders_label_delivered_at)
-                    OrdersShipmentTimingKind.DEADLINE -> if (shipment.labelReady) stringResource(R.string.orders_value_label_ready) else shipment.status
-                }
-                val timingValue = ordersShipmentTimingValue(timing)
+                val value = timing?.let {
+                    val timingLabel = when (it.kind) {
+                        OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
+                        OrdersShipmentTimingKind.DELIVERED -> stringResource(R.string.orders_label_delivered_at)
+                        OrdersShipmentTimingKind.DEADLINE -> if (shipment.labelReady) stringResource(R.string.orders_value_label_ready) else shipment.status
+                    }
+                    "$timingLabel: ${ordersShipmentTimingValue(it)}"
+                }.orEmpty()
                 OrderDetailListRow(
                     colors,
                     shipment.carrier.ifBlank { stringResource(R.string.orders_value_shipment) },
                     shipment.status,
-                    "$timingLabel: $timingValue",
+                    value,
                 )
             }
         }

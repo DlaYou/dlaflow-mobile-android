@@ -89,6 +89,63 @@ class OrdersFeatureScreenTest {
         }
         composeRule.onNodeWithText("Problemy").assertDoesNotExist()
         composeRule.onNodeWithText("Wiadomości").assertDoesNotExist()
+        composeRule.onNodeWithText("Kosz").assertDoesNotExist()
+    }
+
+    @Test
+    fun trashFilterFitsAtLargeFontAndShowsTheEmptyTrashState() {
+        val actions = mutableListOf<OrdersAction>()
+        setOrders(
+            state = OrdersUiState(query = OrdersQuery(filter = OrdersFilter.TRASH), listState = DlaFlowUiState.Empty, supportsTrash = true),
+            actions = actions,
+            screenWidthDp = 360,
+            fontScale = 1.3f,
+            dark = true,
+        )
+
+        val trash = filterNode("Kosz").assertIsDisplayed()
+        trash.assertHeightIsAtLeast(48.dp)
+        val bounds = trash.fetchSemanticsNode().boundsInRoot
+        val viewport = composeRule.onNodeWithTag("orders_test_viewport").fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.left >= viewport.left && bounds.right <= viewport.right)
+        composeRule.onNodeWithText("Kosz jest pusty").assertIsDisplayed()
+        filterNode("Wszystkie").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(OrdersAction.FilterChanged(OrdersFilter.ALL)), actions) }
+    }
+
+    @Test
+    fun movingAnOrderRequiresConfirmationAndUsesTheFolderIdentifier() {
+        val actions = mutableListOf<OrdersAction>()
+        val detail = orderDetail("Nowe").copy(canChangeFolder = true, folderOrderId = "internal-order-id")
+        setOrders(
+            state = OrdersUiState(route = OrdersRoute.Detail(detail.orderNumber), detailState = DlaFlowUiState.Content(detail)),
+            actions = actions,
+            screenWidthDp = 412,
+        )
+
+        composeRule.onNodeWithText("Przenieś do kosza").performClick()
+        composeRule.onNodeWithText("Anuluj").performClick()
+        composeRule.runOnIdle { assertTrue(actions.isEmpty()) }
+        composeRule.onNodeWithText("Przenieś do kosza").performClick()
+        composeRule.onNodeWithText("Potwierdź").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(OrdersAction.ChangeFolder("internal-order-id", true)), actions) }
+    }
+
+    @Test
+    fun trashDetailOffersRestoreOnWideDarkDisplay() {
+        val actions = mutableListOf<OrdersAction>()
+        val detail = orderDetail("Nowe").copy(inTrash = true, canChangeFolder = true, folderOrderId = "internal-order-id")
+        setOrders(
+            state = OrdersUiState(route = OrdersRoute.Detail(detail.orderNumber), detailState = DlaFlowUiState.Content(detail)),
+            actions = actions,
+            screenWidthDp = 600,
+            dark = true,
+        )
+
+        composeRule.onNodeWithText("Przenieś do kosza").assertDoesNotExist()
+        composeRule.onNodeWithText("Przywróć zamówienie").performClick()
+        composeRule.onNodeWithText("Potwierdź").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(OrdersAction.ChangeFolder("internal-order-id", false)), actions) }
     }
 
     @Test
@@ -303,6 +360,65 @@ class OrdersFeatureScreenTest {
 
         composeRule.onNodeWithText("Wysłano", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Wyślij do", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun cancelledOrderHidesExpiredDeadlineOnCard() {
+        val expiredDeadline = Instant.now().minus(Duration.ofHours(2)).toString()
+        setOrders(
+            state = OrdersUiState(
+                listState = DlaFlowUiState.Content(ordersContent(
+                    shippingDeadlineAt = expiredDeadline,
+                    status = "Anulowane",
+                )),
+            ),
+            actions = mutableListOf(),
+            screenWidthDp = 360,
+            fontScale = 1.2f,
+        )
+
+        composeRule.onNodeWithText("Anulowane", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Zamówiono", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Wyślij do", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Po terminie", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun cancelledOrderWithoutShipmentHidesExpiredDeadlineInDetails() {
+        val expiredDeadline = Instant.now().minus(Duration.ofHours(2)).toString()
+        setOrders(
+            state = contentState().copy(
+                route = OrdersRoute.Detail("ORD-1001"),
+                detailState = DlaFlowUiState.Content(orderDetail(status = "Anulowane").copy(
+                    shippingDeadlineAt = expiredDeadline,
+                )),
+            ),
+            actions = mutableListOf(),
+            dark = true,
+        )
+
+        composeRule.onAllNodesWithText("Anulowane", useUnmergedTree = true)[0].assertExists()
+        composeRule.onNodeWithText("Wyślij do", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Po terminie", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun cancelledOrderWithPreparedLabelHidesExpiredDeadlineInShipmentSection() {
+        val expiredDeadline = Instant.now().minus(Duration.ofHours(2)).toString()
+        setOrders(
+            state = contentState().copy(
+                route = OrdersRoute.Detail("ORD-1001"),
+                detailState = DlaFlowUiState.Content(orderDetail(status = "Anulowane").copy(
+                    shipments = listOf(OrderShipment("shipment-1", "InPost", true, "Gotowa", "TEST")),
+                    shippingDeadlineAt = expiredDeadline,
+                )),
+            ),
+            actions = mutableListOf(),
+            screenWidthDp = 600,
+        )
+
+        composeRule.onNodeWithText("Przesyłki", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Po terminie", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -557,10 +673,11 @@ class OrdersFeatureScreenTest {
         actions: MutableList<OrdersAction>,
         fontScale: Float = 1f,
         screenWidthDp: Int? = null,
+        dark: Boolean = false,
         leadLoadingContent: @Composable () -> Unit = {},
     ) {
         composeRule.setContent {
-            DlaFlowTheme(dark = false) { colors ->
+            DlaFlowTheme(dark = dark) { colors ->
                 val density = LocalDensity.current
                 val configuration = Configuration(LocalConfiguration.current).apply {
                     screenWidthDp?.let { this.screenWidthDp = it }
