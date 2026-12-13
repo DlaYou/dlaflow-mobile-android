@@ -675,7 +675,6 @@ class OrdersFeatureScreenTest {
         screenWidthDp: Int? = null,
         dark: Boolean = false,
         leadLoadingContent: @Composable () -> Unit = {},
-        dark: Boolean = false,
     ) {
         composeRule.setContent {
             DlaFlowTheme(dark = dark) { colors ->

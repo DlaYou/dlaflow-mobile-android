@@ -1084,7 +1084,7 @@ class MainActivity : ComponentActivity() {
             requestNotificationPermissionIfNeeded()
             DlaFlowBackgroundSyncService.start(this)
             startPhotoTaskDispatchPolling()
-            dashboardCoordinator.refresh(verifiedSession.token, showFeedback = false)
+            refreshDashboardIfIdle()
             notificationsCoordinator.refresh(verifiedSession.token, allowUnauthorizedRetry = false)
             messagesCoordinator.refresh(verifiedSession.token, allowUnauthorizedRetry = false)
             photoTasksCoordinator.refresh(verifiedSession.token)
@@ -1144,7 +1144,7 @@ class MainActivity : ComponentActivity() {
             requestNotificationPermissionIfNeeded()
             DlaFlowBackgroundSyncService.start(this)
             startPhotoTaskDispatchPolling()
-            dashboardCoordinator.refresh(nextSession.token, showFeedback = false)
+            refreshDashboardIfIdle()
             notificationsCoordinator.refresh(nextSession.token, allowUnauthorizedRetry = false)
             messagesCoordinator.refresh(nextSession.token, allowUnauthorizedRetry = false)
             photoTasksCoordinator.refresh(nextSession.token)
@@ -1401,6 +1401,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun refreshDashboardIfIdle() {
+        val currentSession = session ?: return
+        if (dashboardStateHolder.state.activeRequestId == null) {
+            dashboardCoordinator.refresh(currentSession.token, showFeedback = false)
         }
     }
 
