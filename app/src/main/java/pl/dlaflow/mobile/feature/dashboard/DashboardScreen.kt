@@ -700,17 +700,18 @@ private fun NotificationsList(
     onOpenNotifications: () -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit,
 ) {
+    val unreadNotifications = notifications.filter { it.readAt.isNullOrBlank() }.take(4)
     DlaFlowNotificationPreviewCard(
         colors = colors,
         heading = stringResource(R.string.dashboard_notifications_heading),
         openAllLabel = stringResource(R.string.dashboard_notifications_open_all),
         emptyTitle = stringResource(R.string.dashboard_notifications_empty_title),
         emptySubtitle = stringResource(R.string.dashboard_notifications_empty_subtitle),
-        isEmpty = notifications.isEmpty(),
+        isEmpty = unreadNotifications.isEmpty(),
         onOpenNotifications = onOpenNotifications,
     ) {
         Column {
-            notifications.take(4).forEachIndexed { index, notification ->
+            unreadNotifications.forEachIndexed { index, notification ->
                 DlaFlowNotificationRow(
                     colors = colors,
                     title = notification.title,
@@ -719,7 +720,7 @@ private fun NotificationsList(
                     occurredLabel = relativeTime(notification.occurredAt),
                     onClick = { onOpenNotification(notification) },
                 )
-                if (index < notifications.take(4).lastIndex) {
+                if (index < unreadNotifications.lastIndex) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

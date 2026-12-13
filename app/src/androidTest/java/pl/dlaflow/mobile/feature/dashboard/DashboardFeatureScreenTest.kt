@@ -133,25 +133,15 @@ class DashboardFeatureScreenTest {
     }
 
     @Test
-    fun notificationRowEmitsTheTappedNotification() {
+    fun notificationPreviewHidesReadItemsAndOpensAnUnreadItem() {
         val tapped = mutableListOf<DashboardNotification>()
         setDashboard(
             state = DashboardUiState(
                 contentState = DlaFlowUiState.Content(
                     dashboardContent().copy(
                         notifications = listOf(
-                            DashboardNotification(
-                                id = "message-42",
-                                title = "Nowa wiadomość",
-                                description = "Klient napisał w sprawie zamówienia.",
-                                tone = "attention",
-                                source = "gmail",
-                                account = "",
-                                occurredAt = "2026-07-17T10:00:00Z",
-                                readAt = null,
-                                actionType = "OPEN_MESSAGES",
-                                actionLabel = "Otwórz wiadomości",
-                            ),
+                            dashboardNotification("Przeczytana wiadomość", readAt = "2026-07-17T10:15:00Z"),
+                            dashboardNotification("Nowa wiadomość"),
                         ),
                     ),
                 ),
@@ -160,20 +150,57 @@ class DashboardFeatureScreenTest {
             onOpenNotification = tapped::add,
         )
 
+        composeRule.onNodeWithText("Przeczytana wiadomość").assertDoesNotExist()
         composeRule.onNodeWithText("Nowa wiadomość").performScrollTo().performClick()
 
         composeRule.runOnIdle {
-            assertEquals("message-42", tapped.single().id)
+            assertEquals("Nowa wiadomość", tapped.single().title)
         }
     }
+
+    @Test
+    fun notificationPreviewShowsEmptyStateWhenAllItemsWereRead() {
+        setDashboard(
+            state = DashboardUiState(
+                contentState = DlaFlowUiState.Content(
+                    dashboardContent().copy(
+                        notifications = listOf(
+                            dashboardNotification("Przeczytana wiadomość", readAt = "2026-07-17T10:15:00Z"),
+                        ),
+                        notificationSummary = DashboardNotificationSummary(unreadCount = 0, unreadAttentionCount = 0),
+                    ),
+                ),
+            ),
+            actions = mutableListOf(),
+            dark = true,
+        )
+
+        composeRule.onNodeWithText("Brak nieprzeczytanych powiadomień").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Przeczytana wiadomość").assertDoesNotExist()
+        composeRule.onNode(hasText("Zobacz wszystkie") and hasClickAction()).assertExists()
+    }
+
+    private fun dashboardNotification(title: String, readAt: String? = null) = DashboardNotification(
+        id = title,
+        title = title,
+        description = "Klient napisał w sprawie zamówienia.",
+        tone = "attention",
+        source = "gmail",
+        account = "",
+        occurredAt = "2026-07-17T10:00:00Z",
+        readAt = readAt,
+        actionType = "OPEN_MESSAGES",
+        actionLabel = "Otwórz wiadomości",
+    )
 
     private fun setDashboard(
         state: DashboardUiState,
         actions: MutableList<DashboardAction>,
         onOpenNotification: (DashboardNotification) -> Unit = {},
+        dark: Boolean = false,
     ) {
         composeRule.setContent {
-            DlaFlowTheme(dark = false) { colors ->
+            DlaFlowTheme(dark = dark) { colors ->
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     DashboardFeatureScreen(
                         colors = colors,
