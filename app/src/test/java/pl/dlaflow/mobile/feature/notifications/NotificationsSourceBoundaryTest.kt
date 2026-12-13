@@ -16,7 +16,7 @@ class NotificationsSourceBoundaryTest {
         assertTrue(screen.contains("onClick = onClick"))
         assertTrue(dashboard.contains("onOpenNotification: (DashboardNotification) -> Unit"))
         assertTrue(dashboard.contains("onOpenNotification = onOpenNotification"))
-        assertTrue(dashboard.contains("onClick = { onOpenNotification(notification) }"))
+        assertTrue(dashboard.contains("onClick = { onOpen(notification) }"))
         assertTrue(host.contains("onOpenNotification = ::handleNotificationTap"))
     }
 

@@ -10,6 +10,7 @@ import pl.dlaflow.mobile.MobileOrderDelivery
 import pl.dlaflow.mobile.MobileOrderDetail
 import pl.dlaflow.mobile.MobileOrderDocument
 import pl.dlaflow.mobile.MobileOrderFilter
+import pl.dlaflow.mobile.MobileOrderFilterCounts
 import pl.dlaflow.mobile.MobileOrderItem
 import pl.dlaflow.mobile.MobileOrderListItem
 import pl.dlaflow.mobile.MobileOrderListProduct
@@ -39,6 +40,7 @@ class OrdersMapperTest {
             nextOffset = 20,
             offset = 0,
             total = 21,
+            filterCounts = MobileOrderFilterCounts(42, 7, 8, 0),
         )
 
         val content = transport.toOrdersListContent()
@@ -47,6 +49,7 @@ class OrdersMapperTest {
         assertEquals(1, content.items.size)
         assertEquals(21, content.total)
         assertEquals(20, content.nextOffset)
+        assertEquals(OrdersFilterCounts(42, 7, 8, 0), content.filterCounts)
         assertEquals(
             OrdersListItem(
                 id = "order-id-1",
@@ -223,9 +226,9 @@ class OrdersMapperTest {
     }
 
     @Test
-    fun `visible orders filters keep secondary workflows off the toolbar`() {
+    fun `visible orders filters include overdue and keep trash outside the categories`() {
         assertEquals(
-            listOf(OrdersFilter.ALL, OrdersFilter.NEW, OrdersFilter.TO_SHIP),
+            listOf(OrdersFilter.ALL, OrdersFilter.NEW, OrdersFilter.TO_SHIP, OrdersFilter.OVERDUE),
             visibleOrdersFilters,
         )
     }

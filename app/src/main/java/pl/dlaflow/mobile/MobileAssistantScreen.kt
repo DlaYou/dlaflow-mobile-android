@@ -117,6 +117,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -144,7 +145,6 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowIcon
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowKeyValue
-import pl.dlaflow.mobile.core.designsystem.DlaFlowKpiTile
 import pl.dlaflow.mobile.core.designsystem.DlaFlowMetricBox
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationEmptyRow
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationPreviewCard
@@ -164,13 +164,12 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnail
 import pl.dlaflow.mobile.feature.dashboard.DashboardAction
 import pl.dlaflow.mobile.feature.dashboard.DashboardContent
 import pl.dlaflow.mobile.feature.dashboard.DashboardFeatureScreen
-import pl.dlaflow.mobile.feature.dashboard.DashboardKpis
+import pl.dlaflow.mobile.feature.dashboard.DashboardReportsScreen
 import pl.dlaflow.mobile.feature.dashboard.DashboardNotification
 import pl.dlaflow.mobile.feature.dashboard.DashboardPhotoTask
 import pl.dlaflow.mobile.feature.dashboard.DashboardUiState
 import pl.dlaflow.mobile.feature.dashboard.contentOrNull
 import pl.dlaflow.mobile.feature.orders.OrdersAction
-import pl.dlaflow.mobile.app.navigation.MobileKpiDestination
 import pl.dlaflow.mobile.feature.orders.OrdersFeatureScreen
 import pl.dlaflow.mobile.feature.orders.OrdersPackageScannerStrip
 import pl.dlaflow.mobile.feature.orders.OrdersPackageScannerState
@@ -376,6 +375,11 @@ internal fun MobileAssistantScreen(
     val backAction = mobileAssistantBackAction(route)
 
     DlaFlowTheme(dark = dark) { colors ->
+        val screenBackground = if (assistantVisible && selectedTab == MobileAssistantTab.DASHBOARD) {
+            colors.material.background
+        } else {
+            colors.appBg
+        }
         BackHandler(enabled = backAction != MobileAssistantBackAction.NONE) {
             when (backAction) {
                 MobileAssistantBackAction.CLOSE_PAIRING_HELP,
@@ -390,11 +394,11 @@ internal fun MobileAssistantScreen(
         }
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
-            containerColor = colors.appBg,
+            containerColor = screenBackground,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (assistantVisible) {
-                    Column(modifier = Modifier.fillMaxWidth().background(colors.appBg)) {
+                    Column(modifier = Modifier.fillMaxWidth().background(screenBackground)) {
                         if (selectedTab == MobileAssistantTab.MESSAGES && messagesState.detailContentOrNull() != null && !messagesState.isRefreshingThread) {
                             MessageReplyComposer(colors, messagesState, onMessagesAction, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                         }
@@ -410,7 +414,7 @@ internal fun MobileAssistantScreen(
             },
         ) { padding ->
             Surface(
-                color = colors.appBg,
+                color = screenBackground,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
@@ -675,6 +679,10 @@ private fun AssistantContent(
         }
     }
     val contentScrollState = rememberScrollState()
+    val reportsScrollState = rememberScrollState()
+    LaunchedEffect(mobileOverlayScreen) {
+        if (mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS) reportsScrollState.scrollTo(0)
+    }
     val latestMessagesState = rememberUpdatedState(messagesState)
     val latestMessagesAction = rememberUpdatedState(onMessagesAction)
     LaunchedEffect(selectedTab, messagesState.route) {
@@ -724,6 +732,7 @@ private fun AssistantContent(
 
     val isRefreshing = when {
         mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> mobileNotificationsLoading
+        mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> dashboardState.isRefreshing
         selectedTab == MobileAssistantTab.DASHBOARD -> dashboardState.isRefreshing
         selectedTab == MobileAssistantTab.MESSAGES -> messagesState.isRefreshing || messagesState.isLoadingMore
         selectedTab == MobileAssistantTab.ORDERS -> ordersState.isRefreshing
@@ -739,7 +748,7 @@ private fun AssistantContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(contentScrollState)
+                .verticalScroll(if (mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS) reportsScrollState else contentScrollState)
                 .padding(start = 20.dp, top = 0.dp, end = 20.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -770,6 +779,8 @@ private fun AssistantContent(
                     onMarkRead = onMarkNotificationsRead,
                     onOpenNotification = onOpenNotification,
                 )
+            } else if (mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS) {
+                DashboardReportsScreen(colors, dashboardState, onCloseOverlay)
             } else {
                 when (selectedTab) {
                     MobileAssistantTab.DASHBOARD -> DashboardFeatureScreen(
@@ -796,9 +807,6 @@ private fun AssistantContent(
                         state = ordersState,
                         thumbnailLoader = thumbnailLoader,
                         leadContent = {
-                            LegacyKpiGrid(colors, dashboard?.kpis) { destination ->
-                                onDashboardAction(DashboardAction.OpenOrdersFilter(destination))
-                            }
                             OrdersPackageScannerStrip(
                                 colors = colors,
                                 scanState = scannerState.toOrdersPackageScannerState(),
@@ -806,7 +814,6 @@ private fun AssistantContent(
                                 onScanAgain = { onDashboardAction(DashboardAction.ScanPackage) },
                             )
                         },
-                        leadLoadingContent = { OrdersKpiSkeleton(colors) },
                         onAction = onOrdersAction,
                         onOpenMessages = { threadId ->
                             onSelectTab(MobileAssistantTab.MESSAGES)
@@ -1775,20 +1782,6 @@ private fun MessagesTab(
 }
 
 @Composable
-private fun LegacyKpiGrid(
-    colors: DlaFlowComposeColors,
-    kpis: DashboardKpis?,
-    onKpiClick: (MobileKpiDestination) -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        DlaFlowKpiTile(colors, stringResource(R.string.dashboard_kpi_new_orders), (kpis?.newOrders ?: 0).toString(), Icons.Rounded.ShoppingCart, colors.primary, Modifier.weight(1f), onClick = { onKpiClick(MobileKpiDestination.NEW_ORDERS) })
-        DlaFlowKpiTile(colors, stringResource(R.string.dashboard_kpi_to_ship), (kpis?.toShip ?: 0).toString(), Icons.Rounded.LocalShipping, colors.orange, Modifier.weight(1f), onClick = { onKpiClick(MobileKpiDestination.TO_SHIP) })
-        DlaFlowKpiTile(colors, stringResource(R.string.dashboard_kpi_overdue), (kpis?.overdueOrProblems ?: 0).toString(), Icons.Rounded.Inventory2, colors.success, Modifier.weight(1f), onClick = { onKpiClick(MobileKpiDestination.OVERDUE) })
-        DlaFlowKpiTile(colors, stringResource(R.string.dashboard_kpi_messages), (kpis?.messages ?: 0).toString(), Icons.Rounded.ChatBubbleOutline, colors.info, Modifier.weight(1f), onClick = { onKpiClick(MobileKpiDestination.MESSAGES) })
-    }
-}
-
-@Composable
 private fun LegacyNotificationsList(
     colors: DlaFlowComposeColors,
     notifications: List<DashboardNotification>,
@@ -1821,33 +1814,6 @@ private fun LegacyNotificationsList(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OrdersKpiSkeleton(colors: DlaFlowComposeColors) {
-    Row(
-        modifier = Modifier.testTag("orders_kpi_skeleton").fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        repeat(4) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(98.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.border.copy(alpha = 0.78f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 9.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.Top,
-            ) {
-                DlaFlowSkeletonBlock(colors, Modifier.size(25.dp), radius = 7.dp)
-                Spacer(Modifier.height(6.dp))
-                DlaFlowSkeletonBlock(colors, Modifier.width(30.dp).height(18.dp), radius = 5.dp)
-                Spacer(Modifier.height(2.dp))
-                DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.72f).height(9.dp), radius = 4.dp)
             }
         }
     }
@@ -2011,8 +1977,8 @@ private fun AppHeader(
             painter = painterResource(if (colors.dark) R.drawable.dlaflow_logo_dark else R.drawable.dlaflow_logo_light),
             contentDescription = "DlaFlow",
             modifier = Modifier
-                .height(25.dp)
-                .width(96.dp),
+                .height(30.dp)
+                .width(112.dp),
         )
         Spacer(Modifier.weight(1f))
         if (status == "Połączono") {
@@ -2021,8 +1987,10 @@ private fun AppHeader(
                     colors = colors,
                     icon = Icons.Outlined.QrCodeScanner,
                     contentDescription = stringResource(R.string.orders_scan_package),
+                    outlined = true,
                     onClick = scan,
                 )
+                Spacer(Modifier.width(6.dp))
             }
             NotificationBell(
                 colors = colors,
@@ -2047,8 +2015,11 @@ private fun NotificationBell(
     val badgeColor = if (badgeState == NotificationBadgeState.ATTENTION) colors.danger else colors.primary
     Box(
         modifier = Modifier
-            .size(46.dp)
-            .clickable { onClick() },
+            .size(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

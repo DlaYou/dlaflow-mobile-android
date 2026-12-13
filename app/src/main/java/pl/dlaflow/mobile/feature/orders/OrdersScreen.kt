@@ -2,9 +2,12 @@ package pl.dlaflow.mobile.feature.orders
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
@@ -16,11 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +53,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
-import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
+import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
@@ -94,11 +100,45 @@ internal fun OrdersFeatureScreen(
             return@Column
         }
 
-        DlaFlowScreenHeader(
-            colors = colors,
-            title = stringResource(R.string.orders_title),
-            subtitle = ordersSummary(state, content),
-        )
+        val isTrash = state.query.filter == OrdersFilter.TRASH
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isTrash) {
+                DlaFlowHeaderIconButton(
+                    colors = colors,
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.orders_back_to_active),
+                    onClick = { onAction(OrdersAction.FilterChanged(OrdersFilter.ALL)) },
+                )
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(if (isTrash) R.string.orders_filter_trash else R.string.orders_title),
+                    color = colors.textStrong,
+                    fontSize = 16.5.sp,
+                    fontFamily = DlaFlowInter,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+            DlaFlowHeaderIconButton(
+                colors = colors,
+                icon = Icons.Rounded.Refresh,
+                contentDescription = stringResource(R.string.orders_refresh),
+                enabled = !state.isRefreshing && state.activeListRequestId == null,
+                onClick = { onAction(OrdersAction.Refresh) },
+            )
+            if (state.supportsTrash && !isTrash && state.listState != DlaFlowUiState.NoAccess) {
+                DlaFlowHeaderIconButton(
+                    colors = colors,
+                    icon = Icons.Rounded.DeleteOutline,
+                    contentDescription = stringResource(R.string.orders_open_trash),
+                    onClick = { onAction(OrdersAction.FilterChanged(OrdersFilter.TRASH)) },
+                )
+            }
+        }
         DlaFlowSearchField(
             colors = colors,
             value = state.query.search,
@@ -106,12 +146,14 @@ internal fun OrdersFeatureScreen(
             placeholderFontSize = 11.sp,
             onValueChange = { onAction(OrdersAction.SearchChanged(it)) },
         )
-        OrdersFilterChips(
-            colors = colors,
-            selected = state.query.filter,
-            supportsTrash = state.supportsTrash,
-            onFilterChange = { onAction(OrdersAction.FilterChanged(it)) },
-        )
+        if (!isTrash) {
+            OrdersFilterChips(
+                colors = colors,
+                selected = state.query.filter,
+                counts = state.filterCounts,
+                onFilterChange = { onAction(OrdersAction.FilterChanged(it)) },
+            )
+        }
 
         if (state.listState == DlaFlowUiState.NoAccess) {
             DlaFlowStateCard(
@@ -134,7 +176,6 @@ internal fun OrdersFeatureScreen(
                 description = if (succeeded) "" else stringResource(message.descriptionRes),
             )
         }
-        val isTrash = state.query.filter == OrdersFilter.TRASH
         if (state.isRefreshing) {
             if (!isTrash) leadLoadingContent()
             OrdersListSkeleton(colors)
@@ -179,29 +220,26 @@ internal fun OrdersFeatureScreen(
 private fun OrdersFilterChips(
     colors: DlaFlowComposeColors,
     selected: OrdersFilter,
-    supportsTrash: Boolean,
+    counts: OrdersFilterCounts?,
     onFilterChange: (OrdersFilter) -> Unit,
 ) {
-    val columnCount = if (ordersUsesCompactLayout()) {
-        2
-    } else {
-        3
-    }
-    val filters = if (supportsTrash || selected == OrdersFilter.TRASH) visibleOrdersFilters + OrdersFilter.TRASH else visibleOrdersFilters
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        filters.chunked(columnCount).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { filter ->
-                    DlaFlowFilterChip(
-                        colors = colors,
-                        label = ordersFilterLabel(filter),
-                        selected = filter == selected,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onFilterChange(filter) },
-                    )
-                }
-                repeat(columnCount - row.size) { Spacer(Modifier.weight(1f)) }
-            }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("orders_categories")
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        visibleOrdersFilters.forEach { filter ->
+            DlaFlowFilterChip(
+                colors = colors,
+                label = ordersFilterLabel(filter),
+                count = counts?.countFor(filter),
+                tabStyle = true,
+                selected = filter == selected,
+                modifier = Modifier.width(IntrinsicSize.Max),
+                onClick = { onFilterChange(filter) },
+            )
         }
     }
 }
@@ -538,23 +576,6 @@ private fun ordersUsesStackedStatusLayout(): Boolean {
     val widthDp = LocalConfiguration.current.screenWidthDp
     val fontScale = LocalDensity.current.fontScale
     return widthDp <= 360 || (widthDp < 480 && fontScale >= 1.2f)
-}
-
-@Composable
-private fun ordersSummary(state: OrdersUiState, content: OrdersListContent?): String {
-    val count = content?.total?.coerceAtLeast(content.items.size) ?: 0
-    val base = when {
-        state.listState == DlaFlowUiState.Loading && content == null -> stringResource(R.string.orders_summary_loading)
-        count == 1 -> stringResource(R.string.orders_summary_one)
-        count % 10 in 2..4 && count % 100 !in 12..14 -> stringResource(R.string.orders_summary_few, count)
-        count > 1 -> stringResource(R.string.orders_summary_many, count)
-        else -> stringResource(R.string.orders_summary_list)
-    }
-    return when {
-        state.listState == DlaFlowUiState.NoAccess -> stringResource(R.string.orders_summary_no_access, base)
-        state.isRefreshing && content != null -> stringResource(R.string.orders_summary_refreshing, base)
-        else -> stringResource(R.string.orders_summary_view, base)
-    }
 }
 
 @Composable

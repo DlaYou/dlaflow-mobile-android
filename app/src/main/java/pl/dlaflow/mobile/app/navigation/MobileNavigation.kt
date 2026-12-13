@@ -11,6 +11,7 @@ enum class MobileAssistantTab(val label: String, val symbol: String) {
 enum class MobileAssistantOverlayScreen {
     NONE,
     NOTIFICATIONS,
+    REPORTS,
 }
 
 enum class MobileAssistantBackAction {

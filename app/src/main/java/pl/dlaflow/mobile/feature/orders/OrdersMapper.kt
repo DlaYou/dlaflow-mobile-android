@@ -14,6 +14,9 @@ internal fun MobileOrdersPage.toOrdersListContent() = OrdersListContent(
     total = total,
     nextOffset = nextOffset,
     supportsTrash = supportsTrash,
+    filterCounts = filterCounts?.let { counts ->
+        OrdersFilterCounts(counts.all, counts.new, counts.toShip, counts.overdue)
+    },
 )
 internal fun MobileOrderListItem.toOrdersListItem() = OrdersListItem(
     id = id,

@@ -189,6 +189,14 @@ data class MobileOrdersPage(
     val offset: Int,
     val total: Int,
     val supportsTrash: Boolean = false,
+    val filterCounts: MobileOrderFilterCounts? = null,
+)
+
+data class MobileOrderFilterCounts(
+    val all: Int,
+    val new: Int,
+    val toShip: Int,
+    val overdue: Int,
 )
 
 data class MobileOrderCustomer(
@@ -885,7 +893,17 @@ class MobileApiClient(
     }
 
     fun listOrders(token: String, search: String, filter: MobileOrderFilter, offset: Int = 0): MobileOrdersPage {
-        val response = getJson("/api/mobile/orders?${buildMobileOrdersQuery(search, filter, offset)}", token)
+        val path = "/api/mobile/orders?${buildMobileOrdersQuery(search, filter, offset)}"
+        val response = if (offset == 0) {
+            try {
+                getJson("$path&includeCounts=true", token)
+            } catch (error: MobileApiException) {
+                if (error.statusCode != 400) throw error
+                getJson(path, token)
+            }
+        } else {
+            getJson(path, token)
+        }
         val data = response.getJSONArray("data")
         val orders = mutableListOf<MobileOrderListItem>()
         for (index in 0 until data.length()) {
@@ -901,6 +919,14 @@ class MobileApiClient(
             offset = meta.optInt("offset", offset.coerceAtLeast(0)),
             total = meta.optInt("total", orders.size),
             supportsTrash = meta.optBoolean("supportsTrash", false),
+            filterCounts = meta.optJSONObject("filterCounts")?.let { counts ->
+                MobileOrderFilterCounts(
+                    all = counts.getInt("all").coerceAtLeast(0),
+                    new = counts.getInt("new").coerceAtLeast(0),
+                    toShip = counts.getInt("toShip").coerceAtLeast(0),
+                    overdue = counts.getInt("overdue").coerceAtLeast(0),
+                )
+            },
         )
     }
 

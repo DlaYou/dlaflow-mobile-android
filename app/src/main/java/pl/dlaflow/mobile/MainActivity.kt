@@ -722,6 +722,7 @@ class MainActivity : ComponentActivity() {
                     onDashboardAction = ::handleDashboardAction,
                     onRefreshCurrentTab = ::refreshCurrentTab,
                     onSelectTab = {
+                        mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
                         selectedTab = it
                         if (it == MobileAssistantTab.ORDERS) {
                             ensureOrdersLoaded(showFeedback = false, refreshExisting = false)
@@ -1257,9 +1258,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             DashboardAction.OpenStatistics -> {
-                selectedTab = MobileAssistantTab.ORDERS
-                ensureOrdersLoaded()
-                setStatus("Pokazuję szybkie statystyki z dzisiejszego dashboardu.")
+                mobileOverlayScreen = MobileAssistantOverlayScreen.REPORTS
             }
             DashboardAction.OpenProducts -> {
                 selectedTab = MobileAssistantTab.PRODUCTS
@@ -1277,6 +1276,9 @@ class MainActivity : ComponentActivity() {
     private fun refreshCurrentTab() {
         val currentSession = session ?: return
         when {
+            mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> {
+                dashboardCoordinator.refresh(currentSession.token, showFeedback = true)
+            }
             mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> {
                 notificationsCoordinator.refresh(currentSession.token)
             }

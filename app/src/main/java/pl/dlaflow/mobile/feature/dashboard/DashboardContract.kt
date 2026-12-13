@@ -134,41 +134,6 @@ internal fun DashboardUiState.toDashboardSurface(): DashboardSurface = when (val
     )
 }
 
-internal data class DashboardLayoutPolicy(
-    val revenueCardHeightDp: Int,
-    val kpiTileHeightDp: Int,
-    val quickActionHeightDp: Int,
-    val quickActionLabelMaxLines: Int,
-    val quickActionSubtitleMaxLines: Int,
-    val stackRevenueComparison: Boolean,
-    val kpiColumns: Int,
-)
-
-internal fun dashboardLayoutPolicy(widthDp: Int, fontScale: Float): DashboardLayoutPolicy {
-    val largeTextOnNarrowScreen = widthDp <= 380 && fontScale >= 1.2f
-    return if (largeTextOnNarrowScreen) {
-        DashboardLayoutPolicy(
-            revenueCardHeightDp = 124,
-            kpiTileHeightDp = 116,
-            quickActionHeightDp = 116,
-            quickActionLabelMaxLines = 2,
-            quickActionSubtitleMaxLines = 2,
-            stackRevenueComparison = true,
-            kpiColumns = 2,
-        )
-    } else {
-        DashboardLayoutPolicy(
-            revenueCardHeightDp = 104,
-            kpiTileHeightDp = 98,
-            quickActionHeightDp = 84,
-            quickActionLabelMaxLines = 1,
-            quickActionSubtitleMaxLines = 1,
-            stackRevenueComparison = false,
-            kpiColumns = 4,
-        )
-    }
-}
-
 internal fun DashboardUiState.contentOrNull(): DashboardContent? = when (val current = contentState) {
     is DlaFlowUiState.Content -> current.data
     is DlaFlowUiState.Offline -> current.lastContent

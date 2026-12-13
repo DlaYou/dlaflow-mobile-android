@@ -4,73 +4,78 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.rounded.AddBox
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.ShoppingCart
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
 import java.time.Duration
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.sqrt
 import pl.dlaflow.mobile.R
+import pl.dlaflow.mobile.app.navigation.MobileKpiDestination
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
-import pl.dlaflow.mobile.core.designsystem.DlaFlowIcon
-import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
-import pl.dlaflow.mobile.core.designsystem.DlaFlowKpiTile
-import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationPreviewCard
+import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
+import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationEmptyRow
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationRow
 import pl.dlaflow.mobile.core.designsystem.DlaFlowPhotoTaskCard
-import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
-import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
-import pl.dlaflow.mobile.app.navigation.MobileKpiDestination
+import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
 
 internal fun dashboardQuickAction(index: Int): DashboardAction = when (index) {
     0 -> DashboardAction.ScanPackage
@@ -79,6 +84,10 @@ internal fun dashboardQuickAction(index: Int): DashboardAction = when (index) {
     3 -> DashboardAction.OpenProducts
     else -> error("Unsupported dashboard quick action index: $index")
 }
+
+private val dashboardPanelShape = RoundedCornerShape(16.dp)
+private val dashboardLocale = Locale.forLanguageTag("pl-PL")
+private val dashboardZone = ZoneId.of("Europe/Warsaw")
 
 @Composable
 internal fun DashboardFeatureScreen(
@@ -89,189 +98,169 @@ internal fun DashboardFeatureScreen(
     onAction: (DashboardAction) -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit = {},
 ) {
-    val surface = state.toDashboardSurface()
-    val density = LocalDensity.current
-    val layoutPolicy = dashboardLayoutPolicy(
-        widthDp = (LocalWindowInfo.current.containerSize.width / density.density).toInt(),
-        fontScale = density.fontScale,
-    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        var selectedPeriod by rememberSaveable { mutableStateOf(RevenuePeriod.TODAY) }
+        val layout = dashboardLayoutPolicy(maxWidth.value.toInt(), LocalDensity.current.fontScale)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (val surface = state.toDashboardSurface()) {
+                is DashboardSurface.Dashboard -> {
+                    val content = surface.content
+                    GreetingRow(
+                        colors = colors,
+                        userName = content?.userName ?: sessionUserName,
+                        generatedAt = content?.generatedAt,
+                        layout = layout,
+                        loading = content == null,
+                    )
+                    if (surface.isRefreshing || content == null) {
+                        DashboardLoadingSkeleton(colors, layout)
+                    } else {
+                        surface.notice?.let { notice ->
+                            DashboardStateNotice(
+                                colors = colors,
+                                title = stringResource(notice.message.titleRes),
+                                description = stringResource(notice.message.descriptionRes),
+                                showRetry = notice.showRetry,
+                                onRetry = { onAction(DashboardAction.Refresh) },
+                            )
+                        }
+                        RevenueAndKpis(colors, content, layout, selectedPeriod, { selectedPeriod = it }, onAction)
+                        QuickActions(colors, layout, onAction)
+                        NotificationsList(
+                            colors = colors,
+                            content = content,
+                            layout = layout,
+                            onOpenNotifications = { onAction(DashboardAction.OpenNotifications) },
+                            onOpenNotification = onOpenNotification,
+                        )
+                        ActivePhotoTaskSection(colors, content.activePhotoTask, fallbackPhotoTask, onAction)
+                    }
+                }
 
-    when (surface) {
-        is DashboardSurface.Dashboard -> {
-            val content = surface.content
-            GreetingRow(
-                colors = colors,
-                userName = content?.userName.orEmpty(),
-                loading = content == null,
-            )
-            if (surface.isRefreshing || content == null) {
-                DashboardLoadingSkeleton(colors, layoutPolicy)
-            } else {
-                surface.notice?.let { notice ->
+                is DashboardSurface.Failure -> {
+                    GreetingRow(colors, sessionUserName, null, layout)
                     DashboardStateNotice(
                         colors = colors,
-                        title = stringResource(notice.message.titleRes),
-                        description = stringResource(notice.message.descriptionRes),
-                        showRetry = notice.showRetry,
-                        showProgress = false,
+                        title = surface.message?.let { stringResource(it.titleRes) }
+                            ?: stringResource(if (surface.isOffline) R.string.mobile_error_offline_title else R.string.mobile_error_unknown_title),
+                        description = surface.message?.let { stringResource(it.descriptionRes) }
+                            ?: stringResource(if (surface.isOffline) R.string.mobile_error_offline_description else R.string.mobile_error_unknown_description),
+                        showRetry = surface.showRetry,
                         onRetry = { onAction(DashboardAction.Refresh) },
                     )
                 }
-                RevenueCard(colors, content, layoutPolicy)
-                KpiGrid(colors, content.kpis, layoutPolicy) { destination ->
-                    onAction(DashboardAction.OpenOrdersFilter(destination))
+
+                DashboardSurface.NoAccess -> {
+                    GreetingRow(colors, sessionUserName, null, layout)
+                    DashboardStateNotice(
+                        colors = colors,
+                        title = stringResource(R.string.mobile_error_no_access_title),
+                        description = stringResource(R.string.mobile_error_no_access_description),
+                        showRetry = false,
+                        onRetry = { onAction(DashboardAction.Refresh) },
+                    )
                 }
-                NotificationsList(
-                    colors = colors,
-                    notifications = content.notifications,
-                    onOpenNotifications = { onAction(DashboardAction.OpenNotifications) },
-                    onOpenNotification = onOpenNotification,
-                )
-                QuickActions(colors, layoutPolicy, onAction)
-                ActivePhotoTaskSection(colors, content.activePhotoTask, fallbackPhotoTask, onAction)
             }
-        }
-
-        is DashboardSurface.Failure -> {
-            GreetingRow(colors, sessionUserName)
-            DashboardStateNotice(
-                colors = colors,
-                title = surface.message?.let { stringResource(it.titleRes) }
-                    ?: stringResource(if (surface.isOffline) R.string.mobile_error_offline_title else R.string.mobile_error_unknown_title),
-                description = surface.message?.let { stringResource(it.descriptionRes) }
-                    ?: stringResource(if (surface.isOffline) R.string.mobile_error_offline_description else R.string.mobile_error_unknown_description),
-                showRetry = surface.showRetry,
-                showProgress = false,
-                onRetry = { onAction(DashboardAction.Refresh) },
-            )
-        }
-
-        DashboardSurface.NoAccess -> {
-            GreetingRow(colors, sessionUserName)
-            DashboardStateNotice(
-                colors = colors,
-                title = stringResource(R.string.mobile_error_no_access_title),
-                description = stringResource(R.string.mobile_error_no_access_description),
-                showRetry = false,
-                showProgress = false,
-                onRetry = { onAction(DashboardAction.Refresh) },
-            )
         }
     }
 }
 
 @Composable
-private fun DashboardLoadingSkeleton(
-    colors: DlaFlowComposeColors,
-    layoutPolicy: DashboardLayoutPolicy,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DlaFlowSkeletonBlock(
-            colors,
-            Modifier
-                .fillMaxWidth()
-                .height(layoutPolicy.revenueCardHeightDp.dp),
-            radius = 15.dp,
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    repeat(layoutPolicy.kpiColumns) {
-                        DlaFlowSkeletonBlock(
-                            colors,
-                            Modifier
-                                .weight(1f)
-                                .height(layoutPolicy.kpiTileHeightDp.dp),
-                            radius = 12.dp,
-                        )
-                    }
-                }
-            }
+private fun DashboardLoadingSkeleton(colors: DlaFlowComposeColors, layout: DashboardLayoutPolicy) {
+    DlaFlowSkeletonBlock(
+        colors = colors,
+        modifier = Modifier.fillMaxWidth().height((layout.revenueCardHeightDp + 2 * layout.kpiTileHeightDp).dp),
+        radius = 16.dp,
+    )
+    if (layout.stackQuickActions) {
+        repeat(3) {
+            DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(DlaFlowDimensions.minimumTouchTarget), radius = 12.dp)
         }
-        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(120.dp), radius = 12.dp)
-        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.36f).height(15.dp))
+    } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            repeat(4) {
-                DlaFlowSkeletonBlock(
-                    colors,
-                    Modifier
-                        .weight(1f)
-                        .height(layoutPolicy.quickActionHeightDp.dp),
-                    radius = 8.dp,
-                )
+            repeat(3) {
+                DlaFlowSkeletonBlock(colors, Modifier.weight(1f).height(DlaFlowDimensions.minimumTouchTarget), radius = 12.dp)
             }
         }
-        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(112.dp), radius = 12.dp)
     }
+    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.36f).height(15.dp))
+    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(132.dp), radius = 16.dp)
 }
 
 @Composable
 private fun GreetingRow(
     colors: DlaFlowComposeColors,
     userName: String,
+    generatedAt: String?,
+    layout: DashboardLayoutPolicy,
     loading: Boolean = false,
 ) {
-    if (loading) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.dashboard_greeting_loading_title),
-                    color = colors.textStrong,
-                    fontSize = 16.5.sp,
-                    fontFamily = DlaFlowInter,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.sp,
-                    lineHeight = 20.sp,
-                )
-                Spacer(Modifier.width(4.dp))
-                DlaFlowSkeletonBlock(
-                    colors = colors,
-                    modifier = Modifier
-                        .width(68.dp)
-                        .height(18.dp)
-                        .testTag("dashboard_greeting_loading_name"),
-                    radius = 5.dp,
-                )
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    text = "! 👋",
-                    color = colors.textStrong,
-                    fontSize = 16.5.sp,
-                    fontFamily = DlaFlowInter,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.sp,
-                    lineHeight = 20.sp,
-                )
+    val date = dashboardDate(generatedAt).format(DateTimeFormatter.ofPattern("EEEE, d MMM", dashboardLocale))
+        .trimEnd('.')
+        .replaceFirstChar { it.titlecase(dashboardLocale) }
+    if (layout.stackHeader) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DashboardGreeting(colors, userName, loading)
+            DashboardDate(colors, date)
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.weight(1f)) {
+                DashboardGreeting(colors, userName, loading)
             }
-            Spacer(Modifier.height(4.dp))
+            DashboardDate(colors, date)
+        }
+    }
+}
+
+private fun dashboardDate(generatedAt: String?): LocalDate =
+    generatedAt?.let { timestamp ->
+        runCatching { OffsetDateTime.parse(timestamp).atZoneSameInstant(dashboardZone).toLocalDate() }.getOrNull()
+    } ?: LocalDate.now(dashboardZone)
+
+@Composable
+private fun DashboardGreeting(colors: DlaFlowComposeColors, userName: String, loading: Boolean) {
+    if (loading) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(
-                text = stringResource(R.string.dashboard_greeting_subtitle),
-                color = colors.textMuted,
-                fontSize = 10.5.sp,
-                fontFamily = DlaFlowInter,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.sp,
-                lineHeight = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                stringResource(R.string.dashboard_greeting_loading_title),
+                color = colors.textStrong,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            DlaFlowSkeletonBlock(
+                colors = colors,
+                modifier = Modifier.width(56.dp).height(18.dp).testTag("dashboard_greeting_loading_name"),
+                radius = 5.dp,
             )
         }
-        return
+    } else {
+        val firstName = displayFirstName(
+            value = userName,
+            displayFallback = stringResource(R.string.dashboard_name_fallback_display),
+            firstNameFallback = stringResource(R.string.dashboard_name_fallback_first),
+        )
+        Text(
+            stringResource(R.string.dashboard_greeting, firstName),
+            color = colors.textStrong,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 24.sp,
+            modifier = Modifier.semantics { heading() },
+        )
     }
+}
 
-    val firstName = displayFirstName(
-        value = userName,
-        displayFallback = stringResource(R.string.dashboard_name_fallback_display),
-        firstNameFallback = stringResource(R.string.dashboard_name_fallback_first),
-    )
-    DlaFlowScreenHeader(
-        colors = colors,
-        title = stringResource(R.string.dashboard_greeting, firstName),
-        subtitle = stringResource(R.string.dashboard_greeting_subtitle),
-    )
+@Composable
+private fun DashboardDate(colors: DlaFlowComposeColors, date: String) {
+    Text(date, color = colors.textMuted, fontSize = 11.sp, lineHeight = 15.sp)
 }
 
 @Composable
@@ -280,41 +269,11 @@ private fun DashboardStateNotice(
     title: String,
     description: String,
     showRetry: Boolean,
-    showProgress: Boolean,
     onRetry: () -> Unit,
 ) {
     DlaFlowCard(colors) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showProgress) {
-                CircularProgressIndicator(
-                    color = colors.primary,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(24.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = colors.textStrong,
-                    fontFamily = DlaFlowInter,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 18.sp,
-                )
-                Text(
-                    text = description,
-                    color = colors.textMuted,
-                    fontFamily = DlaFlowInter,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 16.sp,
-                )
-            }
-        }
+        Text(title, color = colors.textStrong, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 18.sp)
+        Text(description, color = colors.textMuted, fontSize = 11.sp, lineHeight = 16.sp)
         if (showRetry) {
             Spacer(Modifier.height(10.dp))
             DlaFlowSecondaryButton(
@@ -328,182 +287,233 @@ private fun DashboardStateNotice(
     }
 }
 
-@Composable
-private fun RevenueCard(
-    colors: DlaFlowComposeColors,
-    content: DashboardContent?,
-    layoutPolicy: DashboardLayoutPolicy,
-) {
-    val changePercent = content?.revenueChangePercent ?: 0.0
-    val positive = changePercent >= 0.0
+private enum class RevenuePeriod(val labelRes: Int) {
+    TODAY(R.string.dashboard_revenue_today),
+    WEEK(R.string.dashboard_revenue_week),
+}
 
+@Composable
+private fun RevenueAndKpis(
+    colors: DlaFlowComposeColors,
+    content: DashboardContent,
+    layout: DashboardLayoutPolicy,
+    selectedPeriod: RevenuePeriod,
+    onPeriodChange: (RevenuePeriod) -> Unit,
+    onAction: (DashboardAction) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("dashboard_revenue_panel"),
+        shape = dashboardPanelShape,
+        color = colors.surface,
+        border = BorderStroke(DlaFlowDimensions.borderWidth, colors.border),
+    ) {
+        Column {
+            RevenueSummary(colors, content, layout, selectedPeriod, onPeriodChange) { onAction(DashboardAction.OpenStatistics) }
+            HorizontalDivider(color = colors.border)
+            KpiGrid(colors, content.kpis, layout) { onAction(DashboardAction.OpenOrdersFilter(it)) }
+        }
+    }
+}
+
+@Composable
+private fun RevenueSummary(
+    colors: DlaFlowComposeColors,
+    content: DashboardContent,
+    layout: DashboardLayoutPolicy,
+    selectedPeriod: RevenuePeriod,
+    onPeriodChange: (RevenuePeriod) -> Unit,
+    onOpenStatistics: () -> Unit,
+) {
+    val hasTrend = content.trend.isNotEmpty()
+    val period = if (hasTrend) selectedPeriod else RevenuePeriod.TODAY
+    val revenue = if (period == RevenuePeriod.WEEK) content.trend.sumOf { it.revenue } else content.todayRevenue
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(min = layout.revenueCardHeightDp.dp)
+            .padding(horizontal = 15.dp, vertical = 8.dp),
+    ) {
+        if (layout.stackHeader) {
+            RevenueLabel(colors)
+            RevenuePeriodSelector(colors, period, hasTrend, onPeriodChange)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RevenueLabel(colors)
+                RevenuePeriodSelector(colors, period, hasTrend, onPeriodChange)
+            }
+        }
+        Text(
+            text = formatMoney(revenue),
+            color = colors.textStrong,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 32.sp,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (period == RevenuePeriod.TODAY) {
+                val formattedChange = NumberFormat.getNumberInstance(dashboardLocale).apply {
+                    minimumFractionDigits = 1
+                    maximumFractionDigits = 1
+                }.format(content.revenueChangePercent)
+                DashboardBadge(
+                    label = stringResource(R.string.dashboard_revenue_comparison, formattedChange),
+                    color = colors.text,
+                    background = colors.borderSubtle,
+                    modifier = if (layout.stackHeader) Modifier.weight(1f, fill = false) else Modifier.widthIn(max = 132.dp),
+                )
+            }
+            DashboardTextAction(
+                colors = colors,
+                label = stringResource(R.string.dashboard_revenue_details),
+                onClick = onOpenStatistics,
+            )
+            if (!layout.stackHeader && hasTrend) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    RevenueTrendChart(colors, content.trend, Modifier.widthIn(max = 105.dp).fillMaxWidth().height(28.dp))
+                }
+            }
+        }
+        if (layout.stackHeader && hasTrend) {
+            RevenueTrendChart(colors, content.trend, Modifier.width(105.dp).height(28.dp).align(Alignment.End))
+        }
+    }
+}
+
+@Composable
+private fun RevenueLabel(colors: DlaFlowComposeColors) {
+    Text(
+        stringResource(R.string.dashboard_revenue).uppercase(dashboardLocale),
+        color = colors.textMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun RevenuePeriodSelector(
+    colors: DlaFlowComposeColors,
+    period: RevenuePeriod,
+    hasWeek: Boolean,
+    onPeriodChange: (RevenuePeriod) -> Unit,
+) {
+    if (!hasWeek) {
+        Box(
+            modifier = Modifier.heightIn(min = DlaFlowDimensions.minimumTouchTarget),
+            contentAlignment = Alignment.Center,
+        ) {
+            DashboardBadge(stringResource(RevenuePeriod.TODAY.labelRes), colors.text, colors.borderSubtle)
+        }
+        return
+    }
+
+    Row(
+        modifier = Modifier.selectableGroup().testTag("dashboard_revenue_period"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RevenuePeriod.entries.forEach { option ->
+            val selected = option == period
+            val first = option == RevenuePeriod.TODAY
+            val segmentShape = if (first) {
+                RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
+            } else {
+                RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
+            }
+            Box(
+                modifier = Modifier
+                    .widthIn(min = DlaFlowDimensions.minimumTouchTarget)
+                    .heightIn(min = DlaFlowDimensions.minimumTouchTarget)
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onPeriodChange(option) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(option.labelRes),
+                    color = if (selected) colors.textStrong else colors.textMuted,
+                    fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(segmentShape)
+                        .background(if (selected) colors.primarySoft else colors.borderSubtle)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardTextAction(colors: DlaFlowComposeColors, label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(layoutPolicy.revenueCardHeightDp.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(colors.primaryDeep, colors.primary, colors.primaryGlow),
-                    start = Offset(0f, 0f),
-                    end = Offset(760f, 440f),
-                ),
-            )
-            .padding(horizontal = 17.dp, vertical = 13.dp),
+            .widthIn(min = DlaFlowDimensions.minimumTouchTarget)
+            .heightIn(min = DlaFlowDimensions.minimumTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxWidth(0.62f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.dashboard_revenue_today),
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 10.5.sp,
-                fontFamily = DlaFlowInter,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = formatMoney(content?.todayRevenue ?: 0.0),
-                color = Color.White,
-                fontSize = 21.5.sp,
-                fontFamily = DlaFlowInter,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 24.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            RevenueComparison(colors, changePercent, positive, layoutPolicy.stackRevenueComparison)
-        }
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .width(if (layoutPolicy.stackRevenueComparison) 88.dp else 76.dp)
-                .height(if (layoutPolicy.stackRevenueComparison) 34.dp else 30.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.White.copy(alpha = 0.13f))
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                stringResource(R.string.dashboard_revenue_details),
-                color = Color.White,
-                fontSize = 8.5.sp,
-                fontFamily = DlaFlowInter,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(1.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(13.dp),
-            )
-        }
-        RevenueTrendChart(
-            colors = colors,
-            trend = content?.trend.orEmpty(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .width(154.dp)
-                .height(44.dp)
-                .padding(end = 12.dp, bottom = 4.dp),
-        )
+        Text(label, color = if (colors.dark) colors.primary else colors.primaryDeep, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun RevenueComparison(
-    colors: DlaFlowComposeColors,
-    changePercent: Double,
-    positive: Boolean,
-    stacked: Boolean,
+private fun DashboardBadge(
+    label: String,
+    color: Color,
+    background: Color,
+    modifier: Modifier = Modifier,
 ) {
-    val changeText = if (positive) {
-        stringResource(R.string.dashboard_revenue_change_up, String.format(Locale.US, "%.1f", changePercent))
-    } else {
-        stringResource(
-            R.string.dashboard_revenue_change_down,
-            String.format(Locale.US, "%.1f", kotlin.math.abs(changePercent)),
-        )
-    }
-    val comparisonTextWithSpacing = if (positive) {
-        stringResource(R.string.dashboard_revenue_more_than_yesterday).trimStart()
-    } else {
-        stringResource(R.string.dashboard_revenue_less_than_yesterday).trimStart()
-    }
-    val comparisonText = if (stacked) comparisonTextWithSpacing else " $comparisonTextWithSpacing"
-    val change: @Composable () -> Unit = {
-                Text(
-                    text = changeText,
-                    color = if (positive) colors.heroPositive else colors.heroNegative,
-                    fontSize = 8.5.sp,
-                    fontFamily = DlaFlowInter,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 11.sp,
-                    maxLines = 1,
-                )
-    }
-    val comparison: @Composable () -> Unit = {
-                Text(
-                    text = comparisonText,
-                    color = Color.White.copy(alpha = 0.84f),
-                    fontSize = 8.5.sp,
-                    fontFamily = DlaFlowInter,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 11.sp,
-                    maxLines = if (stacked) 2 else 1,
-                    overflow = if (stacked) TextOverflow.Clip else TextOverflow.Ellipsis,
-                )
-    }
-    if (stacked) {
-        Column {
-            change()
-            comparison()
-        }
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            change()
-            comparison()
-        }
-    }
+    Text(
+        text = label,
+        color = color,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 14.sp,
+        modifier = modifier.clip(RoundedCornerShape(5.dp))
+            .background(background)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun RevenueTrendChart(
     colors: DlaFlowComposeColors,
     trend: List<DashboardTrendPoint>,
     modifier: Modifier = Modifier,
 ) {
-    val points = revenueSparklinePoints(trend)
+    val values = trend.map { it.revenue }
+    val min = values.minOrNull() ?: return
+    val max = values.maxOrNull() ?: return
+    val points = if (min == max) values.map { if (min == 0.0) 0.0 else 0.5 } else values.map { (it - min) / (max - min) }
+    val description = stringResource(R.string.dashboard_revenue_chart_description)
 
-    Canvas(modifier = modifier) {
-        val topInset = 3.dp.toPx()
-        val bottomInset = 7.dp.toPx()
+    Canvas(modifier = modifier.testTag("dashboard_revenue_sparkline").semantics { contentDescription = description }) {
+        val insetX = 4.dp.toPx()
+        val topInset = 4.dp.toPx()
+        val bottomInset = 4.dp.toPx()
         val drawingHeight = (size.height - topInset - bottomInset).coerceAtLeast(1f)
-        val baselineY = size.height - 3.dp.toPx()
+        val baselineY = size.height - bottomInset
         drawLine(
-            color = Color.White.copy(alpha = 0.16f),
-            start = Offset(0f, baselineY),
-            end = Offset(size.width, baselineY),
+            color = colors.border,
+            start = Offset(insetX, baselineY),
+            end = Offset(size.width - insetX, baselineY),
             strokeWidth = 1.dp.toPx(),
         )
-        if (points.isEmpty()) {
-            return@Canvas
-        }
-        val step = size.width / (points.size - 1).coerceAtLeast(1)
+        val step = (size.width - 2 * insetX) / (points.size - 1).coerceAtLeast(1)
         val path = Path()
         points.forEachIndexed { index, value ->
-            val x = if (points.size == 1) size.width else step * index
+            val x = if (points.size == 1) size.width - insetX else insetX + step * index
             val y = topInset + drawingHeight - (drawingHeight * value.toFloat())
             if (index == 0) {
                 path.moveTo(x, y)
             } else {
-                val previousX = step * (index - 1)
+                val previousX = insetX + step * (index - 1)
                 val previousY = topInset + drawingHeight - (drawingHeight * points[index - 1].toFloat())
                 val controlOffset = step * 0.45f
                 path.cubicTo(previousX + controlOffset, previousY, x - controlOffset, y, x, y)
@@ -511,74 +521,47 @@ private fun RevenueTrendChart(
         }
         drawPath(
             path = path,
-            color = Color.White.copy(alpha = 0.9f),
+            color = colors.primary,
             style = Stroke(width = 1.55.dp.toPx(), cap = StrokeCap.Round),
         )
         drawCircle(
-            color = Color.White,
-            radius = 2.35.dp.toPx(),
+            color = colors.primary,
+            radius = 2.5.dp.toPx(),
+            style = Stroke(1.6.dp.toPx()),
             center = Offset(
-                if (points.size == 1) size.width else step * (points.size - 1),
+                size.width - insetX,
                 topInset + drawingHeight - (drawingHeight * points.last().toFloat()),
             ),
         )
     }
 }
 
-private fun revenueSparklinePoints(trend: List<DashboardTrendPoint>): List<Double> {
-    val values = trend.takeLast(14).map { it.revenue.coerceAtLeast(0.0) }
-
-    if (values.isEmpty() || values.all { it == 0.0 }) {
-        return emptyList()
-    }
-
-    val min = values.minOrNull() ?: return emptyList()
-    val max = values.maxOrNull() ?: return emptyList()
-    if (max <= min) {
-        return values.map { 0.56 }
-    }
-
-    return values.map { value ->
-        val normalized = ((value - min) / (max - min)).coerceIn(0.0, 1.0)
-        (0.18 + sqrt(normalized) * 0.56).coerceIn(0.18, 0.74)
-    }
-}
-
 @Composable
 private fun KpiGrid(
     colors: DlaFlowComposeColors,
-    kpis: DashboardKpis?,
-    layoutPolicy: DashboardLayoutPolicy,
+    kpis: DashboardKpis,
+    layout: DashboardLayoutPolicy,
     onKpiClick: (MobileKpiDestination) -> Unit,
 ) {
-    val visibleKpis = kpis ?: DashboardKpis(0, 0, 0, 0)
     val items = listOf(
-        DashboardKpiItem(MobileKpiDestination.NEW_ORDERS, stringResource(R.string.dashboard_kpi_new_orders), visibleKpis.newOrders.toString(), Icons.Rounded.ShoppingCart, colors.primary),
-        DashboardKpiItem(MobileKpiDestination.TO_SHIP, stringResource(R.string.dashboard_kpi_to_ship), visibleKpis.toShip.toString(), Icons.Rounded.LocalShipping, colors.orange),
-        DashboardKpiItem(MobileKpiDestination.OVERDUE, stringResource(R.string.dashboard_kpi_overdue), visibleKpis.overdueOrProblems.toString(), Icons.Rounded.Inventory2, colors.success),
-        DashboardKpiItem(MobileKpiDestination.MESSAGES, stringResource(R.string.dashboard_kpi_messages), visibleKpis.messages.toString(), Icons.Rounded.ChatBubbleOutline, colors.info),
+        DashboardKpiItem(MobileKpiDestination.NEW_ORDERS, R.string.dashboard_kpi_new_orders, kpis.newOrders, colors.primary),
+        DashboardKpiItem(MobileKpiDestination.TO_SHIP, R.string.dashboard_kpi_to_ship, kpis.toShip, colors.success),
+        DashboardKpiItem(MobileKpiDestination.OVERDUE, R.string.dashboard_kpi_overdue, kpis.overdueOrProblems, colors.danger, urgent = kpis.overdueOrProblems > 0),
+        DashboardKpiItem(MobileKpiDestination.MESSAGES, R.string.dashboard_kpi_messages, kpis.messages, colors.info),
     )
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.chunked(layoutPolicy.kpiColumns).forEach { rowItems ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                rowItems.forEach { item ->
+    Column(Modifier.testTag("dashboard_kpi_grid")) {
+        items.chunked(2).forEachIndexed { index, rowItems ->
+            if (index > 0) HorizontalDivider(color = colors.border)
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                rowItems.forEachIndexed { cellIndex, item ->
+                    if (cellIndex > 0) VerticalDivider(color = colors.border)
                     KpiTile(
                         colors = colors,
-                        label = item.label,
-                        value = item.value,
-                        icon = item.icon,
-                        iconColor = item.iconColor,
-                        layoutPolicy = layoutPolicy,
-                        modifier = Modifier.weight(1f),
+                        item = item,
+                        layout = layout,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         onClick = { onKpiClick(item.destination) },
                     )
-                }
-                repeat(layoutPolicy.kpiColumns - rowItems.size) {
-                    Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -587,54 +570,103 @@ private fun KpiGrid(
 
 private data class DashboardKpiItem(
     val destination: MobileKpiDestination,
-    val label: String,
-    val value: String,
-    val icon: ImageVector,
-    val iconColor: Color,
+    val labelRes: Int,
+    val value: Int,
+    val color: Color,
+    val urgent: Boolean = false,
 )
 
 @Composable
 private fun KpiTile(
     colors: DlaFlowComposeColors,
-    label: String,
-    value: String,
-    icon: ImageVector,
-    iconColor: Color,
-    layoutPolicy: DashboardLayoutPolicy,
-    modifier: Modifier = Modifier,
+    item: DashboardKpiItem,
+    layout: DashboardLayoutPolicy,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    DlaFlowKpiTile(
-        colors = colors,
-        label = label,
-        value = value,
-        icon = icon,
-        iconColor = iconColor,
-        height = layoutPolicy.kpiTileHeightDp.dp,
-        modifier = modifier,
-        onClick = onClick,
+    val valueColor = if (item.urgent) item.color else colors.textStrong
+    Row(
+        modifier = modifier
+            .heightIn(min = layout.kpiTileHeightDp.dp)
+            .background(if (item.urgent) item.color.copy(alpha = 0.04f) else colors.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(item.color))
+                Text(
+                    stringResource(item.labelRes),
+                    color = if (item.urgent) valueColor else colors.textMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 15.sp,
+                )
+            }
+            Text(
+                NumberFormat.getIntegerInstance(dashboardLocale).format(item.value),
+                color = valueColor,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 25.sp,
+            )
+            if (layout.stackHeader && item.urgent) UrgentBadge(item.color)
+        }
+        if (!layout.stackHeader && item.urgent) {
+            UrgentBadge(item.color)
+        } else if (!item.urgent) {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UrgentBadge(color: Color) {
+    DashboardBadge(
+        stringResource(R.string.dashboard_kpi_urgent),
+        color,
+        color.copy(alpha = 0.10f),
+        Modifier.testTag("dashboard_kpi_urgent"),
     )
 }
 
 @Composable
 private fun QuickActions(
     colors: DlaFlowComposeColors,
-    layoutPolicy: DashboardLayoutPolicy,
+    layout: DashboardLayoutPolicy,
     onAction: (DashboardAction) -> Unit,
 ) {
-    Text(
-        text = stringResource(R.string.dashboard_quick_actions),
-        color = colors.textStrong,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.ExtraBold,
-        lineHeight = 15.5.sp,
-    )
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        QuickActionButton(colors, stringResource(R.string.dashboard_quick_scan), stringResource(R.string.dashboard_quick_scan_subtitle), Icons.Rounded.QrCodeScanner, colors.primary, layoutPolicy, Modifier.weight(1f)) { onAction(dashboardQuickAction(0)) }
-        QuickActionButton(colors, stringResource(R.string.dashboard_quick_product_work), stringResource(R.string.dashboard_quick_product_work_subtitle), Icons.Rounded.AddBox, colors.success, layoutPolicy, Modifier.weight(1f)) { onAction(dashboardQuickAction(1)) }
-        QuickActionButton(colors, stringResource(R.string.dashboard_quick_statistics), stringResource(R.string.dashboard_quick_statistics_subtitle), Icons.AutoMirrored.Rounded.ShowChart, colors.orange, layoutPolicy, Modifier.weight(1f)) { onAction(dashboardQuickAction(2)) }
-        QuickActionButton(colors, stringResource(R.string.dashboard_quick_products), stringResource(R.string.dashboard_quick_products_subtitle), Icons.Rounded.Inventory2, colors.info, layoutPolicy, Modifier.weight(1f)) { onAction(dashboardQuickAction(3)) }
+    if (layout.stackQuickActions) {
+        Column(Modifier.testTag("dashboard_quick_actions"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickActionItems(colors, Modifier.fillMaxWidth(), onAction)
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().testTag("dashboard_quick_actions"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickActionItems(colors, Modifier.weight(1f), onAction)
+        }
+    }
+}
+
+@Composable
+private fun QuickActionItems(colors: DlaFlowComposeColors, modifier: Modifier, onAction: (DashboardAction) -> Unit) {
+    QuickActionButton(colors, stringResource(R.string.dashboard_quick_scan), Icons.Rounded.QrCodeScanner, colors.primary, modifier) {
+        onAction(dashboardQuickAction(0))
+    }
+    QuickActionButton(colors, stringResource(R.string.dashboard_quick_product_work), Icons.Rounded.Add, colors.success, modifier) {
+        onAction(dashboardQuickAction(1))
+    }
+    QuickActionButton(colors, stringResource(R.string.dashboard_quick_statistics), Icons.Rounded.BarChart, colors.orange, modifier) {
+        onAction(dashboardQuickAction(2))
     }
 }
 
@@ -642,53 +674,29 @@ private fun QuickActions(
 private fun QuickActionButton(
     colors: DlaFlowComposeColors,
     label: String,
-    subtitle: String,
     icon: ImageVector,
     iconColor: Color,
-    layoutPolicy: DashboardLayoutPolicy,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colors.surface,
-            contentColor = colors.textStrong,
-        ),
-        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.76f)),
-        contentPadding = PaddingValues(0.dp),
-        modifier = modifier.height(layoutPolicy.quickActionHeightDp.dp),
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier.heightIn(min = DlaFlowDimensions.minimumTouchTarget)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 7.dp, vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .clip(shape)
+                .background(colors.surface)
+                .border(DlaFlowDimensions.borderWidth, colors.border, shape)
+                .padding(horizontal = 7.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         ) {
-            DlaFlowIcon(icon, iconColor, modifier = Modifier.size(37.dp))
-            Spacer(Modifier.height(7.dp))
-            Text(
-                text = label,
-                color = colors.textStrong,
-                fontSize = 8.2.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 9.6.sp,
-                maxLines = layoutPolicy.quickActionLabelMaxLines,
-                overflow = if (layoutPolicy.quickActionLabelMaxLines > 1) TextOverflow.Clip else TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = subtitle,
-                color = colors.textMuted,
-                fontSize = 7.4.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 8.6.sp,
-                maxLines = layoutPolicy.quickActionSubtitleMaxLines,
-                overflow = if (layoutPolicy.quickActionSubtitleMaxLines > 1) TextOverflow.Clip else TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+            Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(15.dp))
+            Text(label, color = colors.textStrong, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
         }
     }
 }
@@ -696,41 +704,95 @@ private fun QuickActionButton(
 @Composable
 private fun NotificationsList(
     colors: DlaFlowComposeColors,
-    notifications: List<DashboardNotification>,
+    content: DashboardContent,
+    layout: DashboardLayoutPolicy,
     onOpenNotifications: () -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit,
 ) {
-    val unreadNotifications = notifications.filter { it.readAt.isNullOrBlank() }.take(4)
-    DlaFlowNotificationPreviewCard(
-        colors = colors,
-        heading = stringResource(R.string.dashboard_notifications_heading),
-        openAllLabel = stringResource(R.string.dashboard_notifications_open_all),
-        emptyTitle = stringResource(R.string.dashboard_notifications_empty_title),
-        emptySubtitle = stringResource(R.string.dashboard_notifications_empty_subtitle),
-        isEmpty = unreadNotifications.isEmpty(),
-        onOpenNotifications = onOpenNotifications,
-    ) {
-        Column {
-            unreadNotifications.forEachIndexed { index, notification ->
-                DlaFlowNotificationRow(
-                    colors = colors,
-                    title = notification.title,
-                    description = notification.description,
-                    tone = notification.tone,
-                    occurredLabel = relativeTime(notification.occurredAt),
-                    onClick = { onOpenNotification(notification) },
-                )
-                if (index < unreadNotifications.lastIndex) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 40.dp)
-                            .height(1.dp)
-                            .background(colors.borderSubtle),
+    val unread = content.notifications.filter { it.readAt.isNullOrBlank() }.take(4)
+    val allRequireAttention = unread.isNotEmpty() && unread.all {
+        when (it.tone.lowercase(Locale.ROOT)) {
+            "attention", "error", "warning" -> true
+            else -> false
+        }
+    }
+    val heading = stringResource(if (allRequireAttention) R.string.dashboard_notifications_heading else R.string.dashboard_notifications_recent_heading)
+        .uppercase(dashboardLocale)
+    val unreadCount = content.notificationSummary.unreadCount
+    val openAll = if (unreadCount > 0) {
+        stringResource(R.string.dashboard_notifications_open_all_count, unreadCount)
+    } else {
+        stringResource(R.string.dashboard_notifications_open_all)
+    }
+
+    Column(Modifier.testTag("dashboard_notifications")) {
+        if (layout.stackHeader) {
+            DashboardNotificationsHeading(colors, heading)
+            DashboardTextAction(colors, openAll, onOpenNotifications)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DashboardNotificationsHeading(colors, heading)
+                DashboardTextAction(colors, openAll, onOpenNotifications)
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = dashboardPanelShape,
+            color = colors.surface,
+            border = BorderStroke(DlaFlowDimensions.borderWidth, colors.border),
+        ) {
+            if (unread.isEmpty()) {
+                Box(Modifier.padding(14.dp)) {
+                    DlaFlowNotificationEmptyRow(
+                        colors = colors,
+                        title = stringResource(R.string.dashboard_notifications_empty_title),
+                        subtitle = stringResource(R.string.dashboard_notifications_empty_subtitle),
                     )
+                }
+            } else {
+                Column {
+                    unread.forEachIndexed { index, notification ->
+                        if (index > 0) HorizontalDivider(color = colors.border)
+                        DashboardNotificationPreview(colors, notification, onOpenNotification)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DashboardNotificationsHeading(colors: DlaFlowComposeColors, headingText: String) {
+    Text(
+        headingText,
+        color = colors.textMuted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 16.sp,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun DashboardNotificationPreview(
+    colors: DlaFlowComposeColors,
+    notification: DashboardNotification,
+    onOpen: (DashboardNotification) -> Unit,
+) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 5.dp)) {
+        DlaFlowNotificationRow(
+            colors = colors,
+            title = notification.title,
+            description = notification.description,
+            tone = notification.tone,
+            occurredLabel = relativeTime(notification.occurredAt),
+            onClick = { onOpen(notification) },
+            expanded = true,
+        )
     }
 }
 
@@ -776,7 +838,7 @@ private fun displayFirstName(
 }
 
 private fun formatMoney(value: Double): String {
-    return NumberFormat.getCurrencyInstance(Locale("pl", "PL")).format(value)
+    return NumberFormat.getCurrencyInstance(dashboardLocale).format(value)
 }
 
 private fun shortTime(value: String): String {

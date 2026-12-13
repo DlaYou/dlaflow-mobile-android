@@ -13,6 +13,7 @@ internal class OrdersStateHolder {
     private var nextListRequestId = 0L
     private var nextDetailRequestId = 0L
     private var activeListSessionKey: String? = null
+    private var filterCountsSessionKey: String? = null
     private var activeDetailSessionKey: String? = null
     private var pendingListUnauthorizedRequestId: Long? = null
     private var pendingDetailUnauthorizedRequestId: Long? = null
@@ -20,12 +21,16 @@ internal class OrdersStateHolder {
 
     fun beginListReset(sessionKey: String, query: OrdersQuery): OrdersListRequest {
         invalidateDetail()
+        val filterCounts = state.filterCounts.takeIf {
+            filterCountsSessionKey == sessionKey && state.query.search == query.search
+        }
         val request = newListRequest(sessionKey, query, offset = 0, OrdersListLoadMode.RESET)
         state = OrdersUiState(
             query = query,
             listState = DlaFlowUiState.Loading,
             activeListRequestId = request.requestId,
             supportsTrash = state.supportsTrash,
+            filterCounts = filterCounts,
             isChangingFolder = activeFolderChange != null,
         )
         return request
@@ -87,7 +92,11 @@ internal class OrdersStateHolder {
         finishList(
             listState = if (accepted.items.isEmpty()) DlaFlowUiState.Empty else DlaFlowUiState.Content(accepted),
         )
-        state = state.copy(supportsTrash = accepted.supportsTrash)
+        state = state.copy(
+            supportsTrash = accepted.supportsTrash,
+            filterCounts = accepted.filterCounts ?: state.filterCounts,
+        )
+        if (accepted.filterCounts != null) filterCountsSessionKey = request.sessionKey
         return true
     }
 
@@ -267,6 +276,7 @@ internal class OrdersStateHolder {
 
     fun reset() {
         activeListSessionKey = null
+        filterCountsSessionKey = null
         activeDetailSessionKey = null
         pendingListUnauthorizedRequestId = null
         pendingDetailUnauthorizedRequestId = null
@@ -365,6 +375,7 @@ internal class OrdersStateHolder {
 
     private fun setNoAccess() {
         activeListSessionKey = null
+        filterCountsSessionKey = null
         activeDetailSessionKey = null
         pendingListUnauthorizedRequestId = null
         pendingDetailUnauthorizedRequestId = null
@@ -379,6 +390,7 @@ internal class OrdersStateHolder {
             activeDetailRequestId = null,
             transientMessage = null,
             supportsTrash = false,
+            filterCounts = null,
             isChangingFolder = false,
             folderChangeMessage = null,
         )
@@ -402,6 +414,7 @@ internal class OrdersStateHolder {
             total = incoming.total,
             nextOffset = incoming.nextOffset,
             supportsTrash = incoming.supportsTrash,
+            filterCounts = incoming.filterCounts ?: current?.filterCounts,
         )
     }
 

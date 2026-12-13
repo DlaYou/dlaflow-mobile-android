@@ -39,7 +39,8 @@ $legacyScreenSource = Get-Content -LiteralPath $legacyScreenPath -Raw
 $mobileApiSource = Get-Content -LiteralPath $mobileApiPath -Raw
 
 foreach ($marker in @(
-    'getJson("/api/mobile/orders?${buildMobileOrdersQuery(search, filter, offset)}", token)',
+    'val path = "/api/mobile/orders?${buildMobileOrdersQuery(search, filter, offset)}"',
+    'getJson("$path&includeCounts=true", token)',
     'getJson("/api/mobile/orders/${encodePathSegment(orderId)}", token)'
 )) {
     if (-not $mobileApiSource.Contains($marker)) {

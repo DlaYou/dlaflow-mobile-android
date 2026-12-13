@@ -62,16 +62,17 @@ class MobileBackNavigationTest {
     }
 
     @Test
-    fun `android back closes notification overlay before tab detail`() {
-        val action = mobileAssistantBackAction(
-            MobileRoute.Assistant(
-                selectedTab = MobileAssistantTab.ORDERS,
-                overlayScreen = MobileAssistantOverlayScreen.NOTIFICATIONS,
-                orderDetailVisible = true,
-            ),
-        )
-
-        assertEquals(MobileAssistantBackAction.CLOSE_OVERLAY, action)
+    fun `android back closes overlays before tab detail`() {
+        listOf(MobileAssistantOverlayScreen.NOTIFICATIONS, MobileAssistantOverlayScreen.REPORTS).forEach { overlay ->
+            val action = mobileAssistantBackAction(
+                MobileRoute.Assistant(
+                    selectedTab = MobileAssistantTab.ORDERS,
+                    overlayScreen = overlay,
+                    orderDetailVisible = true,
+                ),
+            )
+            assertEquals(MobileAssistantBackAction.CLOSE_OVERLAY, action)
+        }
     }
 
     @Test
