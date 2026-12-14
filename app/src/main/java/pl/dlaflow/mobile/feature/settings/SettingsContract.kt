@@ -3,11 +3,8 @@ package pl.dlaflow.mobile.feature.settings
 internal const val SETTINGS_CALLER_ID_PHONE_MAX_LENGTH = 64
 
 internal enum class SettingsKind {
-    ACCOUNT,
     SECURITY,
     NOTIFICATIONS,
-    PREFERENCES,
-    INTEGRATIONS,
     TEAM,
     APP,
     CALLER_ID,

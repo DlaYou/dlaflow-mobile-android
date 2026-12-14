@@ -14,6 +14,7 @@ class SettingsCoordinatorTest {
         coordinator.onAction(SettingsAction.Select(SettingsKind.NOTIFICATIONS), content)
         assertEquals(SettingsRoute.Detail(SettingsKind.NOTIFICATIONS), holder.state.route)
         coordinator.onAction(SettingsAction.OpenNotificationSettings, content)
+        coordinator.onAction(SettingsAction.OpenOverlaySettings, content)
         coordinator.onAction(SettingsAction.Back, content)
         assertEquals(SettingsRoute.List, holder.state.route)
 
@@ -27,19 +28,17 @@ class SettingsCoordinatorTest {
         coordinator.onAction(SettingsAction.CheckAppUpdate, content)
         coordinator.onAction(SettingsAction.OpenAppSystemSettings, content)
         coordinator.onAction(SettingsAction.Back, content)
-        coordinator.onAction(SettingsAction.Select(SettingsKind.PREFERENCES), content)
-        coordinator.onAction(SettingsAction.OpenOverlaySettings, content)
 
         assertEquals(
             listOf(
                 SettingsEffect.OpenNotificationSettings,
+                SettingsEffect.OpenOverlaySettings,
                 SettingsEffect.CallerIdPhoneChanged(" 123 "),
                 SettingsEffect.EnableCallerId,
                 SettingsEffect.TestCallerId("123"),
                 SettingsEffect.ShowCallerIdPreview,
                 SettingsEffect.CheckAppUpdate,
                 SettingsEffect.OpenAppSystemSettings,
-                SettingsEffect.OpenOverlaySettings,
             ),
             effects,
         )

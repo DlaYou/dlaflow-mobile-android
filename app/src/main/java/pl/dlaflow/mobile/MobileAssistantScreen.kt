@@ -377,7 +377,9 @@ internal fun MobileAssistantScreen(
     val backAction = mobileAssistantBackAction(route)
 
     DlaFlowTheme(dark = dark) { colors ->
-        val screenBackground = if (assistantVisible && selectedTab == MobileAssistantTab.DASHBOARD) {
+        val screenBackground = if (assistantVisible &&
+            (selectedTab == MobileAssistantTab.DASHBOARD || selectedTab == MobileAssistantTab.MORE)
+        ) {
             colors.material.background
         } else {
             colors.appBg

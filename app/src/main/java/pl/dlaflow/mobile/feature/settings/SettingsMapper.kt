@@ -38,25 +38,13 @@ internal fun buildSettingsContent(input: SettingsInput): SettingsContent {
 internal fun SettingsContent.detail(kind: SettingsKind): SettingsDetail = detail(kind, textResolver)
 
 private fun SettingsContent.detail(kind: SettingsKind, text: SettingsTextResolver): SettingsDetail = when (kind) {
-    SettingsKind.ACCOUNT -> SettingsDetail(
-        kind = kind,
-        title = text(R.string.settings_account_title),
-        description = text(R.string.settings_account_description),
-        rows = listOf(
-            SettingsDetailRow(text(R.string.settings_label_operator), displayName),
-            SettingsDetailRow(text(R.string.settings_label_email), userEmail),
-            SettingsDetailRow(text(R.string.settings_label_company), tenantName),
-            SettingsDetailRow(text(R.string.settings_label_phone), deviceName),
-        ),
-    )
     SettingsKind.SECURITY -> SettingsDetail(
         kind = kind,
         title = text(R.string.settings_security_title),
         description = text(R.string.settings_security_description),
         rows = listOf(
             SettingsDetailRow(text(R.string.settings_label_phone_connection), text(R.string.settings_value_active)),
-            SettingsDetailRow(text(R.string.settings_label_protection), text(R.string.settings_value_android_protection)),
-            SettingsDetailRow(text(R.string.settings_label_access), text(R.string.settings_value_mobile_access)),
+            SettingsDetailRow(text(R.string.settings_label_phone), deviceName),
         ),
         dangerActionLabel = text(R.string.settings_disconnect),
     )
@@ -69,34 +57,13 @@ private fun SettingsContent.detail(kind: SettingsKind, text: SettingsTextResolve
                 text(R.string.settings_label_status),
                 text(if (notificationAllowed) R.string.settings_value_enabled else R.string.settings_value_android_permission),
             ),
-            SettingsDetailRow(text(R.string.settings_label_photo_tasks), text(R.string.settings_value_photo_task_notification)),
-            SettingsDetailRow(text(R.string.settings_label_updates), text(R.string.settings_value_update_notification)),
-        ),
-        primaryActionLabel = text(R.string.settings_notifications_open),
-    )
-    SettingsKind.PREFERENCES -> SettingsDetail(
-        kind = kind,
-        title = text(R.string.settings_preferences_title),
-        description = text(R.string.settings_preferences_description),
-        rows = listOf(
             SettingsDetailRow(
                 text(R.string.settings_label_auto_open),
-                text(if (canAutoOpenTasks) R.string.settings_value_enabled else R.string.settings_value_via_notification),
+                text(if (canAutoOpenTasks) R.string.settings_value_tasks_auto_open else R.string.settings_value_via_notification),
             ),
-            SettingsDetailRow(text(R.string.settings_label_theme), text(R.string.settings_value_system_theme)),
-            SettingsDetailRow(text(R.string.settings_label_layout), text(R.string.settings_value_mobile_layout)),
         ),
-        primaryActionLabel = if (canAutoOpenTasks) null else text(R.string.settings_overlay_enable),
-    )
-    SettingsKind.INTEGRATIONS -> SettingsDetail(
-        kind = kind,
-        title = text(R.string.settings_integrations_title),
-        description = text(R.string.settings_integrations_description),
-        rows = listOf(
-            SettingsDetailRow(text(R.string.settings_label_plugin), text(R.string.settings_value_mobile_assistant)),
-            SettingsDetailRow(text(R.string.settings_label_connection), text(R.string.settings_value_company_active)),
-            SettingsDetailRow(text(R.string.settings_label_management), text(R.string.settings_value_integrations_path)),
-        ),
+        primaryActionLabel = text(R.string.settings_notifications_open),
+        secondaryActionLabel = if (canAutoOpenTasks) null else text(R.string.settings_overlay_enable),
     )
     SettingsKind.TEAM -> SettingsDetail(
         kind = kind,
@@ -114,7 +81,6 @@ private fun SettingsContent.detail(kind: SettingsKind, text: SettingsTextResolve
         description = text(R.string.settings_app_description),
         rows = listOf(
             SettingsDetailRow(text(R.string.settings_label_version), appVersionName),
-            SettingsDetailRow(text(R.string.settings_label_updates), text(R.string.settings_value_safe_updates)),
             SettingsDetailRow(
                 text(R.string.settings_label_status),
                 text(if (update != null) R.string.settings_value_update_available else R.string.settings_value_current_version),
@@ -129,56 +95,27 @@ private fun SettingsContent.detail(kind: SettingsKind, text: SettingsTextResolve
         description = text(R.string.settings_caller_id_description),
         rows = listOf(
             SettingsDetailRow(text(R.string.settings_label_status), callerIdLabel),
-            SettingsDetailRow(text(R.string.settings_label_phone_test), text(R.string.settings_value_phone_test)),
-            SettingsDetailRow(text(R.string.settings_label_calls), text(R.string.settings_value_android_calls)),
         ),
-        primaryActionLabel = text(R.string.settings_caller_id_test),
-        secondaryActionLabel = text(R.string.settings_caller_id_enable),
     )
 }
 
-private fun buildSettingsItems(input: SettingsInput, callerIdLabel: String): List<SettingsMenuItem> = listOf(
-    SettingsMenuItem(
-        SettingsKind.ACCOUNT,
-        input.text(R.string.settings_account_title),
-        input.text(R.string.settings_menu_account_subtitle),
-    ),
-    SettingsMenuItem(
-        SettingsKind.SECURITY,
-        input.text(R.string.settings_security_title),
-        input.text(R.string.settings_menu_security_subtitle),
-    ),
-    SettingsMenuItem(
-        SettingsKind.NOTIFICATIONS,
-        input.text(R.string.settings_notifications_title),
-        input.text(R.string.settings_menu_notifications_subtitle),
-    ),
-    SettingsMenuItem(
-        SettingsKind.PREFERENCES,
-        input.text(R.string.settings_preferences_title),
-        input.text(if (input.canAutoOpenTasks) R.string.settings_menu_auto_open else R.string.settings_value_via_notification),
-    ),
-    SettingsMenuItem(
-        SettingsKind.INTEGRATIONS,
-        input.text(R.string.settings_integrations_title),
-        input.text(R.string.settings_menu_integrations_subtitle),
-    ),
-    SettingsMenuItem(
-        SettingsKind.TEAM,
-        input.text(R.string.settings_team_title),
-        input.text(R.string.settings_menu_team_subtitle),
-    ),
-    SettingsMenuItem(
-        SettingsKind.APP,
-        input.text(R.string.settings_app_title),
-        if (input.update != null) {
-            input.text(R.string.settings_value_update_available)
-        } else {
-            input.text(R.string.settings_menu_app_version, input.appVersionName)
-        },
-    ),
-    SettingsMenuItem(SettingsKind.CALLER_ID, input.text(R.string.settings_caller_id_title), callerIdLabel),
-)
+private fun buildSettingsItems(input: SettingsInput, callerIdLabel: String): List<SettingsMenuItem> = buildList {
+    val notificationsSummary = if (input.notificationAllowed) {
+        input.notificationPreferenceSummary.ifBlank { input.text(R.string.settings_value_enabled) }
+    } else {
+        input.text(R.string.settings_value_android_permission)
+    }
+    add(SettingsMenuItem(SettingsKind.NOTIFICATIONS, input.text(R.string.settings_notifications_title), notificationsSummary))
+    if (input.callerIdAvailable) {
+        add(SettingsMenuItem(SettingsKind.CALLER_ID, input.text(R.string.settings_caller_id_title), callerIdLabel))
+    }
+    val appSummary = if (input.update != null) {
+        input.text(R.string.settings_value_update_available)
+    } else {
+        input.text(R.string.settings_menu_app_version, input.appVersionName)
+    }
+    add(SettingsMenuItem(SettingsKind.APP, input.text(R.string.settings_app_title), appSummary))
+}
 
 private fun SettingsInput.text(resourceId: Int, vararg arguments: Any): String =
     textResolver(resourceId, *arguments)

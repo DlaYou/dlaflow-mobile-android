@@ -246,7 +246,7 @@
     <string name="settings_phone_normal">Telefon działa normalnie.</string>
     <string name="settings_account_title">Dane konta</string>
     <string name="settings_account_description">Podgląd operatora połączonego z panelem DlaFlow.</string>
-    <string name="settings_security_title">Bezpieczeństwo</string>
+    <string name="settings_security_title">Połączenie telefonu</string>
     <string name="settings_security_description">Telefon używa bezpiecznego połączenia mobilnego.</string>
     <string name="settings_notifications_title">Powiadomienia</string>
     <string name="settings_notifications_description">Powiadomienia informują o zadaniach i ważnych akcjach z panelu.</string>
@@ -277,7 +277,7 @@
     <string name="settings_label_status">Status</string>
     <string name="settings_label_photo_tasks">Zadania zdjęciowe</string>
     <string name="settings_label_updates">Aktualizacje</string>
-    <string name="settings_label_auto_open">Auto-otwieranie zadań</string>
+    <string name="settings_label_auto_open">Otwieranie zadań</string>
     <string name="settings_label_theme">Motyw</string>
     <string name="settings_label_layout">Układ</string>
     <string name="settings_label_plugin">Wtyczka</string>
@@ -295,6 +295,7 @@
     <string name="settings_value_photo_task_notification">Powiadomienie po wysłaniu z panelu</string>
     <string name="settings_value_update_notification">Informacja o nowej wersji aplikacji</string>
     <string name="settings_value_via_notification">Przez powiadomienie</string>
+    <string name="settings_value_tasks_auto_open">Automatycznie</string>
     <string name="settings_value_system_theme">Zgodny z ustawieniem systemu</string>
     <string name="settings_value_mobile_layout">Standard DlaFlow Mobile</string>
     <string name="settings_overlay_enable">Włącz auto-otwieranie</string>
@@ -309,6 +310,8 @@
     <string name="settings_value_android_calls">Działa dla zwykłych rozmów Android</string>
     <string name="settings_back">Wróć do ustawień</string>
     <string name="settings_connected">Połączono</string>
+    <string name="settings_connected_phone">Połączony telefon</string>
+    <string name="settings_phone_controls">Ustawienia telefonu</string>
     <string name="settings_phone_status">Status telefonu</string>
     <string name="settings_disconnect">Odłącz telefon</string>
     <string name="settings_disconnect_description">Odłączenie telefonu usuwa lokalne połączenie i wyrejestruje urządzenie w panelu.</string>
@@ -316,7 +319,7 @@
     <string name="settings_disconnect_confirm_description">Telefon utraci dostęp do panelu. Aby użyć go ponownie, trzeba będzie sparować urządzenie.</string>
     <string name="settings_disconnect_confirm">Odłącz</string>
     <string name="settings_cancel">Anuluj</string>
-    <string name="settings_notifications_open">Ustawienia powiadomień</string>
+    <string name="settings_notifications_open">Ustawienia Androida</string>
     <string name="settings_notification_preferences_title">Co ma przychodzić na telefon</string>
     <string name="settings_caller_id_phone">Numer telefonu</string>
     <string name="settings_caller_id_preview_order">%1$s · #%2$s · %3$s</string>

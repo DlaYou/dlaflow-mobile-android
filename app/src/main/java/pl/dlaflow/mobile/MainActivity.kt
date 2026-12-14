@@ -2480,7 +2480,11 @@ class MainActivity : ComponentActivity() {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
         }
 
-        startActivity(intent)
+        openResolvedSystemSettings(
+            intent,
+            getString(R.string.settings_host_notification_settings_open_failed),
+            allowApplicationFallback = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
+        )
     }
 
     private fun requestOverlayPermission() {

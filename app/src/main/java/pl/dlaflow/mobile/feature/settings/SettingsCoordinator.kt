@@ -41,7 +41,7 @@ internal class SettingsCoordinator(
             SettingsAction.OpenNotificationSettings -> emitFor(SettingsKind.NOTIFICATIONS) {
                 SettingsEffect.OpenNotificationSettings
             }
-            SettingsAction.OpenOverlaySettings -> emitFor(SettingsKind.PREFERENCES) {
+            SettingsAction.OpenOverlaySettings -> emitFor(SettingsKind.NOTIFICATIONS) {
                 SettingsEffect.OpenOverlaySettings.takeIf { !content.canAutoOpenTasks }
             }
             SettingsAction.OpenAppSystemSettings -> emitFor(SettingsKind.APP) {

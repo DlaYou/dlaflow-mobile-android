@@ -201,9 +201,10 @@ internal fun DlaFlowHeaderIconButton(
 internal fun DlaFlowCard(
     colors: DlaFlowComposeColors,
     accent: Boolean = false,
+    radius: Dp = DlaFlowDimensions.controlRadius,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(DlaFlowDimensions.controlRadius)
+    val shape = RoundedCornerShape(radius)
     Column(
         modifier = Modifier
             .fillMaxWidth()
