@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -168,8 +171,10 @@ private fun SettingsDetailScreen(
                 valueModifier = Modifier.testTag("settings_key_value_${index}_value"),
             )
         }
-        if (kind == SettingsKind.APP) {
-            SettingsUpdateActions(colors, content, detail, onAction)
+        when (kind) {
+            SettingsKind.APP -> SettingsUpdateActions(colors, content, detail, onAction)
+            SettingsKind.SECURITY -> SettingsDeviceNameActions(colors, state, content.deviceName, onAction)
+            else -> Unit
         }
     }
 
@@ -189,6 +194,59 @@ private fun SettingsDetailScreen(
         }
         SettingsKind.TEAM,
         SettingsKind.APP -> Unit
+    }
+}
+
+@Composable
+private fun SettingsDeviceNameActions(
+    colors: DlaFlowComposeColors,
+    state: SettingsUiState,
+    currentName: String,
+    onAction: (SettingsAction) -> Unit,
+) {
+    Spacer(Modifier.height(12.dp))
+    val draft = state.deviceNameDraft
+    val saving = state.activeRenameRequestId != null
+    if (draft == null) {
+        DlaFlowSecondaryButton(
+            colors,
+            Icons.Rounded.Edit,
+            stringResource(R.string.settings_device_rename),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !saving && !state.disconnecting,
+            onClick = { onAction(SettingsAction.RenameRequested) },
+        )
+        return
+    }
+
+    val inputError = settingsDeviceNameError(draft)
+    val error = inputError ?: R.string.settings_device_rename_failed.takeIf { state.renameFailed }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DlaFlowTextField(
+            colors,
+            label = stringResource(R.string.settings_device_name),
+            value = draft,
+            onValueChange = { onAction(SettingsAction.DeviceNameChanged(it)) },
+            enabled = !saving,
+            isError = error != null,
+            supportingText = error?.let { stringResource(it) },
+        )
+        DlaFlowPrimaryButton(
+            colors,
+            Icons.Rounded.CheckCircle,
+            stringResource(if (saving) R.string.settings_device_rename_saving else R.string.settings_device_rename_save),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !saving && inputError == null && draft.trim() != currentName,
+            onClick = { onAction(SettingsAction.RenameSaved) },
+        )
+        DlaFlowSecondaryButton(
+            colors,
+            Icons.Rounded.Close,
+            stringResource(R.string.settings_cancel),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !saving,
+            onClick = { onAction(SettingsAction.RenameCancelled) },
+        )
     }
 }
 

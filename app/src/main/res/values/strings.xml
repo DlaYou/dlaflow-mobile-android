@@ -311,6 +311,11 @@
     <string name="settings_back">Wróć do ustawień</string>
     <string name="settings_connected">Połączono</string>
     <string name="settings_connected_phone">Połączony telefon</string>
+    <string name="settings_device_name">Nazwa telefonu</string>
+    <string name="settings_device_rename">Zmień nazwę</string>
+    <string name="settings_device_rename_save">Zapisz nazwę</string>
+    <string name="settings_device_rename_saving">Zapisuję nazwę…</string>
+    <string name="settings_device_rename_failed">Nie udało się zapisać nazwy telefonu. Spróbuj ponownie.</string>
     <string name="settings_phone_controls">Ustawienia telefonu</string>
     <string name="settings_phone_status">Status telefonu</string>
     <string name="settings_disconnect">Odłącz telefon</string>

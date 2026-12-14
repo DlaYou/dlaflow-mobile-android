@@ -733,6 +733,12 @@ class MobileApiClient(
         )
     }
 
+    fun renameCurrentDevice(token: String, deviceName: String): String =
+        patchJson("/api/mobile/me/device", JSONObject().put("deviceName", deviceName), token)
+            .getJSONObject("data")
+            .getJSONObject("device")
+            .getString("name")
+
     fun revokeCurrentDevice(token: String) {
         postEmptyJson("/api/mobile/me/revoke", token)
     }

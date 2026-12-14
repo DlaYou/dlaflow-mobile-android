@@ -644,6 +644,7 @@ class MainActivity : ComponentActivity() {
                 notificationPreferences = notificationPreferences.withEnabled(category, effect.enabled)
                 sessionStore.saveNotificationPreferences(notificationPreferences)
             }
+            is SettingsEffect.Rename -> renameConnectedPhone(effect)
             is SettingsEffect.Disconnect -> disconnectLocalPhone(effect.request)
         }
     }
@@ -2948,6 +2949,30 @@ class MainActivity : ComponentActivity() {
         contentReadyForDisplay = true
         render()
         setStatus(message)
+    }
+
+    private fun renameConnectedPhone(effect: SettingsEffect.Rename) {
+        val activeSession = session
+        if (activeSession == null) {
+            settingsCoordinator.finishRename(effect.request, success = false)
+            return
+        }
+        val baseUrl = sessionStore.readBaseUrl()
+        val api = mobileApiClientForBaseUrl(baseUrl, sessionStore)
+        executor.execute {
+            val result = runCatching { api.renameCurrentDevice(activeSession.token, effect.name) }
+            runOnUiThread {
+                if (!isCurrentSessionToken(activeSession.token)) return@runOnUiThread
+                val name = result.getOrNull()
+                if (!settingsCoordinator.finishRename(effect.request, success = name != null)) return@runOnUiThread
+                if (name != null && sessionStore.saveDeviceNameForSession(baseUrl, activeSession, name)) {
+                    session = session?.copy(deviceName = name)
+                }
+                result.exceptionOrNull()?.let { error ->
+                    handleMobileApiFailure(error, getString(R.string.settings_device_rename_failed), showNonAuthStatus = false)
+                }
+            }
+        }
     }
 
     private fun disconnectLocalPhone(request: SettingsDisconnectRequest? = null) {
