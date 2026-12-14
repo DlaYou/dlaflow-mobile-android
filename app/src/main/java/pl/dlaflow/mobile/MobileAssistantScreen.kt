@@ -860,6 +860,7 @@ private fun AssistantContent(
                         colors = colors,
                         state = settingsState,
                         content = settingsContent,
+                        thumbnailLoader = thumbnailLoader,
                         onAction = onSettingsAction,
                     )
                 }

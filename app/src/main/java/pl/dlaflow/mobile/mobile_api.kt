@@ -30,6 +30,9 @@ private const val MOBILE_MESSAGE_SUBJECT_MAX_CHARS = 240
 private const val MOBILE_MESSAGE_TEXT_MAX_CHARS = 120
 private const val MOBILE_MESSAGE_AUTHOR_MAX_CHARS = 120
 private const val MOBILE_MESSAGE_FILENAME_MAX_CHARS = 240
+private val mobileAvatarPath = Regex(
+    "/api/mobile/me/avatar/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\.(?:webp|avif)",
+)
 private val MOBILE_MESSAGE_CHANNELS = setOf("all", "marketplace", "store", "email", "social")
 
 private fun JSONObject.optNullableInt(key: String): Int? = if (has(key) && !isNull(key)) optInt(key) else null
@@ -47,6 +50,7 @@ data class MobileSession(
     val tenantName: String,
     val token: String,
     val userEmail: String,
+    val avatarUrl: String = "",
 )
 
 internal data class MobileMediaResponse(
@@ -699,26 +703,30 @@ class MobileApiClient(
         val deviceId = device.getString("id")
         val token = data.getString("token")
         val me = getJson("/api/mobile/me", token, deviceIdOverride = deviceId).getJSONObject("data")
+        val user = me.getJSONObject("user")
 
         return MobileSession(
             deviceId = deviceId,
             deviceName = device.optString("name", "Telefon"),
             tenantName = me.getJSONObject("tenant").optString("name", ""),
             token = token,
-            userEmail = me.getJSONObject("user").optString("email", ""),
+            userEmail = user.optString("email", ""),
+            avatarUrl = user.optString("avatarUrl").takeIf(mobileAvatarPath::matches).orEmpty(),
         )
     }
 
     fun verifySession(token: String): MobileSession {
         val data = getJson("/api/mobile/me", token).getJSONObject("data")
         val device = data.getJSONObject("device")
+        val user = data.getJSONObject("user")
 
         return MobileSession(
             deviceId = device.getString("id"),
             deviceName = device.optString("name", "Telefon"),
             tenantName = data.getJSONObject("tenant").optString("name", ""),
             token = token,
-            userEmail = data.getJSONObject("user").optString("email", ""),
+            userEmail = user.optString("email", ""),
+            avatarUrl = user.optString("avatarUrl").takeIf(mobileAvatarPath::matches).orEmpty(),
         )
     }
 
@@ -2081,7 +2089,8 @@ private fun sanitizeMobilePhotoUploadMimeType(value: String): String {
 private fun isCanonicalMobileApiPath(pathWithQuery: String): Boolean {
     val candidate = runCatching { URI(pathWithQuery) }.getOrNull() ?: return false
     val mediaPathAllowed = candidate.rawPath.startsWith("/api/mobile/orders/media/") ||
-        candidate.rawPath.startsWith("/api/mobile/products/media/")
+        candidate.rawPath.startsWith("/api/mobile/products/media/") ||
+        mobileAvatarPath.matches(pathWithQuery)
 
     return !candidate.isAbsolute &&
         candidate.rawAuthority == null &&

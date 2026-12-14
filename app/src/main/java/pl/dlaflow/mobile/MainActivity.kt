@@ -327,6 +327,7 @@ class MainActivity : ComponentActivity() {
     private var appInForeground = false
     private var startupHasSavedSession = false
     private var savedSessionVerificationInFlight = false
+    private var settingsAvatarRefreshToken: String? = null
     private var savedSessionRetryAttempt = 0
     private var sessionUiState by mutableStateOf(MobileSessionUiState.PAIRING)
     private var session by mutableStateOf<MobileSession?>(null)
@@ -585,6 +586,7 @@ class MainActivity : ComponentActivity() {
         SettingsInput(
             displayName = dashboardStateHolder.state.contentOrNull()?.userName.orEmpty(),
             userEmail = session?.userEmail.orEmpty(),
+            avatarUrl = session?.avatarUrl.orEmpty(),
             tenantName = dashboardStateHolder.state.contentOrNull()?.tenantName ?: session?.tenantName.orEmpty(),
             deviceName = session?.deviceName.orEmpty(),
             phoneStatusMessage = statusMessage,
@@ -723,8 +725,12 @@ class MainActivity : ComponentActivity() {
                     onDashboardAction = ::handleDashboardAction,
                     onRefreshCurrentTab = ::refreshCurrentTab,
                     onSelectTab = {
+                        val openingSettings = it == MobileAssistantTab.MORE && selectedTab != it
                         mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
                         selectedTab = it
+                        if (openingSettings) {
+                            session?.let(::refreshSettingsAvatar)
+                        }
                         if (it == MobileAssistantTab.ORDERS) {
                             ensureOrdersLoaded(showFeedback = false, refreshExisting = false)
                         }
@@ -1283,8 +1289,8 @@ class MainActivity : ComponentActivity() {
             mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> {
                 notificationsCoordinator.refresh(currentSession.token)
             }
-            selectedTab == MobileAssistantTab.DASHBOARD ||
-                selectedTab == MobileAssistantTab.MORE -> {
+            selectedTab == MobileAssistantTab.MORE -> refreshSettingsAvatar(currentSession)
+            selectedTab == MobileAssistantTab.DASHBOARD -> {
                 dashboardCoordinator.refresh(currentSession.token, showFeedback = true)
                 photoTasksCoordinator.refresh(currentSession.token)
             }
@@ -1301,6 +1307,22 @@ class MainActivity : ComponentActivity() {
             selectedTab == MobileAssistantTab.PRODUCTS -> {
                 productsCoordinator.handleAction(currentSession.token, ProductsAction.Refresh, showFeedback = true)
                 photoTasksCoordinator.refresh(currentSession.token)
+            }
+        }
+    }
+
+    private fun refreshSettingsAvatar(activeSession: MobileSession) {
+        val token = activeSession.token
+        if (settingsAvatarRefreshToken == token) return
+        settingsAvatarRefreshToken = token
+        val api = mobileApiClientForSession(sessionStore)
+        executor.execute {
+            val verified = runCatching { api.verifySession(token) }.getOrNull()
+            runOnUiThread {
+                if (settingsAvatarRefreshToken == token) settingsAvatarRefreshToken = null
+                if (verified != null && isCurrentSessionToken(token) && isStoredSessionToken(token)) {
+                    session = session?.copy(avatarUrl = verified.avatarUrl)
+                }
             }
         }
     }

@@ -12,6 +12,7 @@ internal fun buildSettingsContent(input: SettingsInput): SettingsContent {
     val updateProgress = input.updateDownloadProgress.coerceIn(0, 100)
     return SettingsContent(
         displayName = displayName,
+        avatarUrl = input.avatarUrl,
         userEmail = input.userEmail,
         tenantName = tenantName,
         deviceName = deviceName,

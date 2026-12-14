@@ -84,10 +84,12 @@ internal data class SettingsInput(
     val textResolver: SettingsTextResolver,
     val notificationPreferenceSummary: String = "",
     val notificationPreferences: List<SettingsNotificationPreference> = emptyList(),
+    val avatarUrl: String = "",
 )
 
 internal data class SettingsContent(
     val displayName: String,
+    val avatarUrl: String,
     val userEmail: String,
     val tenantName: String,
     val deviceName: String,

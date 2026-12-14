@@ -59,6 +59,24 @@ class MobileApiClientTest {
     }
 
     @Test
+    fun `account avatar is accepted only from the private mobile media route`() {
+        val path = "/api/mobile/me/avatar/11111111-2222-4333-8444-555555555555.webp"
+        val baseUrl = "https://panel.dlayou.pl"
+        assertEquals(path, resolveMobileMediaPath(baseUrl, path))
+        assertNull(resolveMobileMediaPath(baseUrl, "$path?variant=thumb"))
+        assertNull(resolveMobileMediaPath(baseUrl, "https://other.example.test$path"))
+        assertNull(resolveMobileMediaPath(baseUrl, "/api/mobile/me/avatar/../orders.webp"))
+        assertNull(resolveMobileMediaPath(baseUrl, "/api/auth/avatar/11111111-2222-4333-8444-555555555555.webp"))
+
+        withSingleJsonResponse(
+            """{"data":{"device":{"id":"device-1","name":"Telefon"},"tenant":{"name":"Firma"},"user":{"email":"operator@example.test","avatarUrl":"$path"}}}""",
+        ) { client, requestPath ->
+            assertEquals(path, client.verifySession("token").avatarUrl)
+            assertEquals("/api/mobile/me", requestPath.get())
+        }
+    }
+
+    @Test
     fun `mobile media redirect is not followed to foreign origin`() {
         val redirectServer = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
         val foreignServer = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply {
@@ -623,6 +641,7 @@ class MobileApiClientTest {
             assertEquals("paired-device-7", secondDeviceId.get())
             assertEquals("paired-device-7", session.deviceId)
             assertEquals("mobile-token", session.token)
+            assertEquals("", session.avatarUrl)
         } finally {
             server.close()
             executor.shutdownNow()

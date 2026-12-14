@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
@@ -34,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -47,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import pl.dlaflow.mobile.R
+import pl.dlaflow.mobile.core.designsystem.DlaFlowAvatar
 import pl.dlaflow.mobile.core.designsystem.DlaFlowBackHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
@@ -60,12 +58,14 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusStrip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowTextField
+import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 
 @Composable
 internal fun SettingsFeatureScreen(
     colors: DlaFlowComposeColors,
     state: SettingsUiState,
     content: SettingsContent,
+    thumbnailLoader: DlaFlowThumbnailLoader,
     onAction: (SettingsAction) -> Unit,
 ) {
     Column(
@@ -75,7 +75,7 @@ internal fun SettingsFeatureScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when (val route = state.route) {
-            SettingsRoute.List -> SettingsList(colors, content, onAction)
+            SettingsRoute.List -> SettingsList(colors, content, thumbnailLoader, onAction)
             is SettingsRoute.Detail -> SettingsDetailScreen(colors, state, content, route.kind, onAction)
         }
     }
@@ -102,6 +102,7 @@ internal fun SettingsFeatureScreen(
 private fun SettingsList(
     colors: DlaFlowComposeColors,
     content: SettingsContent,
+    thumbnailLoader: DlaFlowThumbnailLoader,
     onAction: (SettingsAction) -> Unit,
 ) {
     DlaFlowScreenHeader(
@@ -109,7 +110,7 @@ private fun SettingsList(
         title = stringResource(R.string.settings_title),
         subtitle = "",
     )
-    SettingsAccountCard(colors, content, onAction)
+    SettingsAccountCard(colors, content, thumbnailLoader, onAction)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(DlaFlowDimensions.panelRadius),
@@ -474,6 +475,7 @@ private fun SettingsUpdateActions(
 private fun SettingsAccountCard(
     colors: DlaFlowComposeColors,
     content: SettingsContent,
+    thumbnailLoader: DlaFlowThumbnailLoader,
     onAction: (SettingsAction) -> Unit,
 ) {
     Surface(
@@ -488,12 +490,12 @@ private fun SettingsAccountCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(colors.primarySoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(content.displayName.take(1).uppercase(Locale.ROOT), color = if (colors.dark) colors.primary else colors.primaryDeep, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                }
+                DlaFlowAvatar(
+                    colors,
+                    url = content.avatarUrl,
+                    loader = thumbnailLoader,
+                    initial = content.displayName.take(1).uppercase(Locale.ROOT),
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(content.displayName, color = colors.textStrong, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     if (content.tenantName != content.displayName) {
