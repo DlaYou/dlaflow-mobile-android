@@ -8,7 +8,7 @@
     <color name="df_primary">#9B83FF</color>
     <color name="df_primary_dark">#7B5CF6</color>
     <color name="df_primary_soft">#211A3A</color>
-    <color name="df_splash_bg">#0F131D</color>
+    <color name="df_splash_bg">@color/df_app_bg</color>
     <color name="df_success_bg">#12382F</color>
     <color name="df_success_text">#5EEAD4</color>
 </resources>
