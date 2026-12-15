@@ -261,6 +261,7 @@ private fun OrdersFilterChips(
                 colors = colors,
                 label = ordersFilterLabel(filter),
                 count = counts?.countFor(filter),
+                tabStyle = true,
                 selected = filter == selected,
                 modifier = Modifier.width(IntrinsicSize.Max),
                 onClick = { onFilterChange(filter) },

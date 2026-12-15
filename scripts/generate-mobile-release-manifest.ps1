@@ -317,10 +317,9 @@ $manifest = [ordered] @{
   minSupportedVersionCode = $MinSupportedVersionCode
   releaseTitle = $ReleaseTitle
   releaseNotes = @(
-    "Odświeżony Pulpit z szybkimi akcjami i nieprzeczytanymi powiadomieniami.",
-    "Zamówienia: przewijane kategorie z licznikami i Kosz w nagłówku.",
-    "Spójne przyciski i filtry w Produktach oraz Wiadomościach.",
-    "Usunięte zbędne komunikaty odświeżania i przycisk przenoszenia zamówienia do Kosza."
+    "Zamówienia: przyciski kategorii z licznikami w jednym przewijanym rzędzie i duże zdjęcia produktów.",
+    "Ustawienia mają prostszy układ, a aplikacja pokazuje etapy uruchamiania.",
+    "Wiadomości aktualizują się w tle podczas przeglądania skrzynki."
   )
   releasedAt = (Get-Date).ToUniversalTime().ToString("o")
   sha256 = $sha256
