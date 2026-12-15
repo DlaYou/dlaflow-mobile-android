@@ -30,6 +30,9 @@ private const val MOBILE_MESSAGE_SUBJECT_MAX_CHARS = 240
 private const val MOBILE_MESSAGE_TEXT_MAX_CHARS = 120
 private const val MOBILE_MESSAGE_AUTHOR_MAX_CHARS = 120
 private const val MOBILE_MESSAGE_FILENAME_MAX_CHARS = 240
+private val mobileAvatarPath = Regex(
+    "/api/mobile/me/avatar/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\.(?:webp|avif)",
+)
 private val MOBILE_MESSAGE_CHANNELS = setOf("all", "marketplace", "store", "email", "social")
 
 private fun JSONObject.optNullableInt(key: String): Int? = if (has(key) && !isNull(key)) optInt(key) else null
@@ -47,6 +50,7 @@ data class MobileSession(
     val tenantName: String,
     val token: String,
     val userEmail: String,
+    val avatarUrl: String = "",
 )
 
 internal data class MobileMediaResponse(
@@ -552,7 +556,10 @@ data class MobileMessagesPage(
     val total: Int,
     val nextCursor: String?,
     val unreadCount: Int,
+    val knownThreads: List<MobileMessageReadSnapshot>? = null,
 )
+
+data class MobileMessageReadSnapshot(val id: String, val readAt: String?, val status: String)
 
 data class MobileMessageAttachment(
     val id: String,
@@ -597,6 +604,7 @@ data class MobileMessageThreadDetail(
     val nextCursor: String?,
     val relatedOffer: MobileMessageRelatedOffer? = null,
 )
+
 
 data class MobileMessageOperation(
     val operationId: String,
@@ -699,26 +707,30 @@ class MobileApiClient(
         val deviceId = device.getString("id")
         val token = data.getString("token")
         val me = getJson("/api/mobile/me", token, deviceIdOverride = deviceId).getJSONObject("data")
+        val user = me.getJSONObject("user")
 
         return MobileSession(
             deviceId = deviceId,
             deviceName = device.optString("name", "Telefon"),
             tenantName = me.getJSONObject("tenant").optString("name", ""),
             token = token,
-            userEmail = me.getJSONObject("user").optString("email", ""),
+            userEmail = user.optString("email", ""),
+            avatarUrl = user.optString("avatarUrl").takeIf(mobileAvatarPath::matches).orEmpty(),
         )
     }
 
     fun verifySession(token: String): MobileSession {
         val data = getJson("/api/mobile/me", token).getJSONObject("data")
         val device = data.getJSONObject("device")
+        val user = data.getJSONObject("user")
 
         return MobileSession(
             deviceId = device.getString("id"),
             deviceName = device.optString("name", "Telefon"),
             tenantName = data.getJSONObject("tenant").optString("name", ""),
             token = token,
-            userEmail = data.getJSONObject("user").optString("email", ""),
+            userEmail = user.optString("email", ""),
+            avatarUrl = user.optString("avatarUrl").takeIf(mobileAvatarPath::matches).orEmpty(),
         )
     }
 
@@ -732,6 +744,12 @@ class MobileApiClient(
             token = token,
         )
     }
+
+    fun renameCurrentDevice(token: String, deviceName: String): String =
+        patchJson("/api/mobile/me/device", JSONObject().put("deviceName", deviceName), token)
+            .getJSONObject("data")
+            .getJSONObject("device")
+            .getString("name")
 
     fun revokeCurrentDevice(token: String) {
         postEmptyJson("/api/mobile/me/revoke", token)
@@ -790,13 +808,17 @@ class MobileApiClient(
         unreadOnly: Boolean,
         cursor: String?,
         limit: Int,
+        knownThreadIds: List<String> = emptyList(),
     ): MobileMessagesPage {
         require(channel in MOBILE_MESSAGE_CHANNELS) { "Unsupported message channel." }
+        require(knownThreadIds.size <= 100) { "Message read snapshot request exceeds its limit." }
+        val safeKnownThreadIds = knownThreadIds.map(::requireMobileMessageSyncId).distinct()
         val params = mutableListOf("limit=${limit.coerceIn(1, 20)}")
         if (channel != "all") params += "channel=${encodeQueryValue(channel)}"
         search.trim().takeIf { it.isNotBlank() }?.let { params += "search=${encodeQueryValue(it.take(MOBILE_MESSAGE_SEARCH_MAX_CHARS))}" }
         cursor?.trim()?.takeIf { it.isNotBlank() }?.let { params += "cursor=${encodeQueryValue(it.take(MOBILE_MESSAGE_CURSOR_MAX_CHARS))}" }
         params += "unreadOnly=$unreadOnly"
+        if (safeKnownThreadIds.isNotEmpty()) params += "knownThreadIds=${encodeQueryValue(safeKnownThreadIds.joinToString(","))}"
 
         val data = getJson("/api/mobile/messages?${params.joinToString("&")}", token).getJSONObject("data")
         val itemsJson = data.optJSONArray("items")
@@ -812,6 +834,7 @@ class MobileApiClient(
             total = data.optInt("total", items.size).coerceAtLeast(0),
             nextCursor = nullableBoundedString(data, "nextCursor", MOBILE_MESSAGE_CURSOR_MAX_CHARS),
             unreadCount = data.optInt("unreadCount", 0).coerceAtLeast(0),
+            knownThreads = parseMobileMessageReadSnapshots(data, safeKnownThreadIds.toSet()),
         )
     }
 
@@ -1428,6 +1451,48 @@ class MobileApiClient(
             totalOrderAmount = item.optNullableDouble("totalOrderAmount") ?: 0.0,
         )
     }
+
+    private fun parseMobileMessageReadSnapshots(data: JSONObject, requestedIds: Set<String>): List<MobileMessageReadSnapshot>? {
+        if (!data.has("knownThreads")) return null
+        val snapshots = data.optJSONArray("knownThreads") ?: invalidMobileMessageResponse()
+        if (snapshots.length() > 100) invalidMobileMessageResponse()
+        val seen = mutableSetOf<String>()
+        return (0 until snapshots.length()).map { index ->
+            val snapshot = snapshots.optJSONObject(index) ?: invalidMobileMessageResponse()
+            val id = strictMobileMessageString(snapshot, "id", MOBILE_MESSAGE_ID_MAX_CHARS)
+            if (!isValidMobileMessageSyncId(id) || id !in requestedIds || !seen.add(id)) invalidMobileMessageResponse()
+            MobileMessageReadSnapshot(
+                id = id,
+                readAt = strictMobileMessageReadAt(snapshot),
+                status = strictMobileMessageString(snapshot, "status", MOBILE_MESSAGE_TEXT_MAX_CHARS),
+            )
+        }
+    }
+
+    private fun requireMobileMessageSyncId(value: String): String {
+        val normalized = value.trim()
+        require(isValidMobileMessageSyncId(normalized)) { "Message thread ID must be valid and bounded." }
+        return normalized
+    }
+
+    private fun isValidMobileMessageSyncId(value: String): Boolean =
+        value.isNotEmpty() && value.length <= MOBILE_MESSAGE_ID_MAX_CHARS && value.none { it == ',' || it.isWhitespace() || it.isISOControl() }
+
+    private fun strictMobileMessageString(data: JSONObject, key: String, maxChars: Int): String {
+        val value = data.opt(key) as? String ?: invalidMobileMessageResponse()
+        if (value.isBlank() || value != value.trim() || value.length > maxChars || value.any(Char::isISOControl)) invalidMobileMessageResponse()
+        return value
+    }
+
+    private fun strictMobileMessageReadAt(data: JSONObject): String? {
+        if (!data.has("readAt")) invalidMobileMessageResponse()
+        if (data.isNull("readAt")) return null
+        val value = strictMobileMessageString(data, "readAt", MOBILE_MESSAGE_TEXT_MAX_CHARS)
+        if (runCatching { java.time.Instant.parse(value) }.isFailure) invalidMobileMessageResponse()
+        return value
+    }
+
+    private fun invalidMobileMessageResponse(): Nothing = throw IllegalStateException("Invalid mobile message response.")
 
     private fun parseMobileMessageOperation(response: JSONObject): MobileMessageOperation {
         val data = response.optJSONObject("data") ?: JSONObject()
@@ -2075,7 +2140,8 @@ private fun sanitizeMobilePhotoUploadMimeType(value: String): String {
 private fun isCanonicalMobileApiPath(pathWithQuery: String): Boolean {
     val candidate = runCatching { URI(pathWithQuery) }.getOrNull() ?: return false
     val mediaPathAllowed = candidate.rawPath.startsWith("/api/mobile/orders/media/") ||
-        candidate.rawPath.startsWith("/api/mobile/products/media/")
+        candidate.rawPath.startsWith("/api/mobile/products/media/") ||
+        mobileAvatarPath.matches(pathWithQuery)
 
     return !candidate.isAbsolute &&
         candidate.rawAuthority == null &&

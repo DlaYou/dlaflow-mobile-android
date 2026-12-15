@@ -168,7 +168,150 @@ class MessagesCoordinatorTest {
         assertEquals(listOf("oldest", "newest"), harness.holder.state.detailContentOrNull()!!.messages.map(MessageBubble::id))
     }
 
+    @Test
+    fun `silent updates keep loaded pages and use GET without provider refresh`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"), item("older")).copy(nextCursor = "next")
+        h.coordinator.open("session-a")
+        h.runAll()
+        h.gateway.pages += page(item("new"), item("one").copy(subject = "updated"))
+        assertTrue(h.coordinator.syncVisible("session-a"))
+        assertFalse(h.holder.state.isRefreshing)
+        h.runAll()
+        val content = h.holder.state.listContentOrNull()!!
+        assertEquals(listOf("new", "one", "older"), content.items.map { it.id })
+        assertEquals("updated", content.items[1].subject)
+        assertEquals("next", content.nextCursor)
+        assertTrue(h.gateway.refreshThreads.isEmpty())
+    }
+
+    @Test
+    fun `silent failure keeps content and stops automatic retries until explicit refresh`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"))
+        h.coordinator.open("session-a")
+        h.runAll()
+        h.gateway.listFailures += UnknownHostException()
+        assertTrue(h.coordinator.syncVisible("session-a"))
+        h.runAll()
+        assertEquals("one", h.holder.state.listContentOrNull()!!.items.single().id)
+        assertTrue(h.holder.state.transientMessage == null)
+        assertFalse(h.coordinator.syncVisible("session-a"))
+        h.gateway.pages += page(item("one"))
+        h.coordinator.refresh("session-a")
+        h.runAll()
+        h.gateway.pages += page(item("one"))
+        assertTrue(h.coordinator.syncVisible("session-a"))
+        h.runAll()
+    }
+
+    @Test
+    fun `silent detail updates preserve older messages and queued reply without reopening route`() {
+        val h = Harness()
+        h.gateway.details += detail(listOf(bubble("old"))).copy(readAt = "read", status = "read")
+        h.coordinator.openThread("session-a", "thread-1")
+        h.runAll()
+        h.coordinator.reply("session-a", "thread-1", "draft sent", "reply-1")
+        h.runAll()
+        val route = h.holder.state.route
+        h.gateway.details += detail(listOf(bubble("new")), nextCursor = null).copy(readAt = "read", status = "read")
+        assertTrue(h.coordinator.syncVisible("session-a"))
+        assertFalse(h.holder.state.isRefreshingThread)
+        h.runAll()
+        assertEquals(route, h.holder.state.route)
+        assertEquals(setOf("old", "message-1", "new"), h.holder.state.detailContentOrNull()!!.messages.map { it.id }.toSet())
+        assertEquals("older-cursor", h.holder.state.detailContentOrNull()!!.nextCursor)
+        assertTrue(h.gateway.refreshThreads.isEmpty())
+    }
+
+    @Test
+    fun `reply interrupts a pending silent GET and rejects its stale result`() {
+        val h = Harness()
+        h.gateway.details += detail(listOf(bubble("old"))).copy(readAt = "read", status = "read")
+        h.coordinator.openThread("session-a", "thread-1")
+        h.runAll()
+        h.gateway.details += detail(listOf(bubble("new")), nextCursor = null).copy(readAt = "read", status = "read")
+        assertTrue(h.coordinator.syncVisible("session-a"))
+        assertTrue(h.coordinator.reply("session-a", "thread-1", "Odpowiedź", "reply-live"))
+        h.runAll()
+        assertTrue(h.holder.state.detailContentOrNull()!!.messages.any { it.requestId == "reply-live" })
+        assertFalse(h.holder.state.detailContentOrNull()!!.messages.any { it.id == "new" })
+    }
+
+    @Test
+    fun `authoritative empty unread sync removes read threads while keeping zero badge`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"))
+        h.coordinator.open("session-a", MessagesQuery(filter = MessagesFilter.UNREAD))
+        h.runAll()
+        h.gateway.pages += page()
+        assertTrue(h.coordinator.syncVisible("session-a"))
+        h.runAll()
+        assertTrue(h.holder.state.visibleItems().isEmpty())
+        assertEquals(0, h.holder.state.listContentOrNull()!!.unreadCount)
+    }
+
+    @Test
+    fun `known read states remove a remotely read thread outside the first page`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"), item("older")).copy(nextCursor = "next")
+        h.coordinator.open("session-a", MessagesQuery(filter = MessagesFilter.UNREAD))
+        h.runAll()
+        h.gateway.pages += page(item("one")).copy(nextCursor = "other", knownThreads = listOf(
+            MessageReadSnapshot("one", null, "unread"), MessageReadSnapshot("older", "read", "read"),
+        ))
+        h.coordinator.syncVisible("session-a")
+        h.runAll()
+        assertEquals(listOf("one"), h.holder.state.visibleItems().map { it.id })
+    }
+
+    @Test
+    fun `silent detail bridges multiple new pages before merging without a gap`() {
+        val h = Harness()
+        h.gateway.details += detail(listOf(bubble("old")), nextCursor = "old-cursor").copy(readAt = "read")
+        h.coordinator.openThread("session-a", "thread-1")
+        h.runAll()
+        h.gateway.details += detail(listOf(bubble("newest")), nextCursor = "gap-cursor").copy(readAt = "read")
+        h.gateway.details += detail(listOf(bubble("old"), bubble("middle")), nextCursor = "old-cursor").copy(readAt = "read")
+        assertTrue(h.coordinator.syncVisible("session-a"))
+        h.runAll()
+        assertEquals(listOf("old", "middle", "newest"), h.holder.state.detailContentOrNull()!!.messages.map { it.id })
+        assertEquals("old-cursor", h.holder.state.detailContentOrNull()!!.nextCursor)
+    }
+
+    @Test
+    fun `background screen does not read or mark incoming detail messages`() {
+        val h = Harness()
+        h.gateway.details += detail(listOf(bubble("old"))).copy(readAt = "read")
+        h.coordinator.openThread("session-a", "thread-1")
+        h.runAll()
+        h.visible = false
+        assertFalse(h.coordinator.syncVisible("session-a"))
+        assertEquals(1, h.gateway.detailCalls)
+        assertTrue(h.gateway.readThreads.isEmpty())
+    }
+
+    @Test
+    fun `silent list sync bridges new pages even after the old list was exhausted`() {
+        for (oldCursor in listOf(null, "older-history")) {
+            val h = Harness()
+            h.gateway.pages += page(item("old"), item("oldest")).copy(nextCursor = oldCursor)
+            h.coordinator.open("session-a")
+            h.runAll()
+            h.gateway.pages += page(*(1..20).map { item("new-$it") }.toTypedArray()).copy(nextCursor = "gap")
+            h.coordinator.syncVisible("session-a")
+            h.runAll()
+            h.gateway.pages += page(*(21..25).map { item("new-$it") }.plus(item("old")).toTypedArray()).copy(nextCursor = "past-overlap")
+            h.coordinator.syncVisible("session-a")
+            h.runAll()
+            assertEquals(listOf(null, null, "gap"), h.gateway.listCursors)
+            assertEquals((1..25).map { "new-$it" } + listOf("old", "oldest"), h.holder.state.visibleItems().map { it.id })
+            assertEquals(oldCursor, h.holder.state.listContentOrNull()!!.nextCursor)
+        }
+    }
+
     private class Harness(private val sessionValid: Boolean = true) {
+        var visible = true
         val holder = MessagesStateHolder()
         val gateway = FakeGateway()
         private val work = ArrayDeque<() -> Unit>()
@@ -179,6 +322,7 @@ class MessagesCoordinatorTest {
             gateway = gateway,
             executor = Executor { command -> work.addLast { command.run() } },
             postToMain = { main.addLast(it) },
+            isVisible = { visible },
             onUnauthorized = { _, _, allowRetry, onSessionValid, onSessionUnconfirmed ->
                 unauthorizedFlags += allowRetry
                 if (sessionValid) onSessionValid() else onSessionUnconfirmed()
@@ -204,11 +348,13 @@ class MessagesCoordinatorTest {
         val replyRequestIds = mutableListOf<String>()
         val detailThreadIds = mutableListOf<String>()
         val detailCursors = mutableListOf<String?>()
+        val listCursors = mutableListOf<String?>()
         var listCalls = 0
         var detailCalls = 0
 
-        override fun loadPage(token: String, query: MessagesQuery, cursor: String?): MessagesContent {
+        override fun loadPage(token: String, query: MessagesQuery, cursor: String?, knownThreadIds: List<String>): MessagesContent {
             listCalls += 1
+            listCursors += cursor
             if (listFailures.isNotEmpty()) throw listFailures.removeFirst()
             return pages.removeFirst()
         }

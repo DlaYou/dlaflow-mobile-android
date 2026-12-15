@@ -97,6 +97,7 @@ internal data class MessageThreadDetail(
     val customerContext: MessageCustomerContext?,
     val relatedOrder: MessageRelatedOrder? = null,
     val relatedOffer: MessageRelatedOffer? = null,
+    val syncGapCursor: String? = null,
 )
 
 internal data class MessageRelatedOffer(
@@ -134,11 +135,14 @@ internal data class MessageCustomerContext(
     val activeConversationCount: Int,
 )
 
+internal data class MessageReadSnapshot(val id: String, val readAt: String?, val status: String)
+
 internal data class MessagesContent(
     val items: List<MessageListItem>,
     val total: Int,
     val nextCursor: String?,
     val unreadCount: Int,
+    val knownThreads: List<MessageReadSnapshot>? = null,
 )
 
 internal fun MessagesContent.countFor(filter: MessagesFilter): Int = when (filter) {
@@ -160,6 +164,8 @@ internal data class MessagesUiState(
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val isMarkingRead: Boolean = false,
+    val autoSyncPaused: Boolean = false,
+    val syncGapCursor: String? = null,
     val isRefreshingThread: Boolean = false,
     val isSendingReply: Boolean = false,
     val activeListRequestId: Long? = null,
@@ -193,9 +199,9 @@ internal fun MessagesUiState.visibleItems(): List<MessageListItem> =
         filterMatch && channelMatch
     }
 
-internal enum class MessagesListLoadMode { RESET, REFRESH, LOAD_MORE }
+internal enum class MessagesListLoadMode { RESET, REFRESH, LOAD_MORE, SYNC }
 
-internal enum class MessagesDetailLoadMode { INITIAL, REFRESH, LOAD_MORE }
+internal enum class MessagesDetailLoadMode { INITIAL, REFRESH, LOAD_MORE, SYNC }
 
 internal enum class MessagesMutationKind { MARK_READ, REFRESH_THREAD, REPLY }
 
@@ -205,6 +211,7 @@ internal data class MessagesListRequest(
     val query: MessagesQuery,
     val cursor: String?,
     val mode: MessagesListLoadMode,
+    val knownThreadIds: List<String> = emptyList(),
 )
 
 internal data class MessagesDetailRequest(
@@ -232,6 +239,7 @@ internal sealed interface MessagesAction {
     data object LoadMoreDetail : MessagesAction
     data class OpenThread(val threadId: String) : MessagesAction
     data object CloseDetail : MessagesAction
+    data object SyncVisible : MessagesAction
     data object MarkThreadRead : MessagesAction
     data object RefreshThread : MessagesAction
     data class SendReply(val body: String, val requestId: String) : MessagesAction

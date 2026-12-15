@@ -201,9 +201,10 @@ internal fun DlaFlowHeaderIconButton(
 internal fun DlaFlowCard(
     colors: DlaFlowComposeColors,
     accent: Boolean = false,
+    radius: Dp = DlaFlowDimensions.controlRadius,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(DlaFlowDimensions.controlRadius)
+    val shape = RoundedCornerShape(radius)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -499,6 +500,42 @@ internal fun interface DlaFlowThumbnailLoader {
 }
 
 @Composable
+internal fun DlaFlowAvatar(
+    colors: DlaFlowComposeColors,
+    url: String,
+    loader: DlaFlowThumbnailLoader,
+    initial: String,
+) {
+    var bitmap by remember(loader, url) { mutableStateOf<ImageBitmap?>(null) }
+    var targetSize by remember { mutableStateOf(0) }
+    LaunchedEffect(loader, url, targetSize) {
+        if (url.isNotBlank() && targetSize > 0) {
+            bitmap = loader.load(url, targetSize)
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .onSizeChanged { targetSize = maxOf(it.width, it.height) }
+            .clip(CircleShape)
+            .background(colors.primarySoft),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = bitmap
+        if (image != null) {
+            Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(
+                initial,
+                color = if (colors.dark) colors.primary else colors.primaryDeep,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun DlaFlowThumbnail(
     colors: DlaFlowComposeColors,
     url: String,
@@ -506,6 +543,7 @@ internal fun DlaFlowThumbnail(
     modifier: Modifier = Modifier.size(38.dp),
     placeholderIcon: ImageVector = Icons.Rounded.Inventory2,
     contentDescription: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     var bitmap by remember(loader, url) { mutableStateOf<ImageBitmap?>(null) }
     var targetMaxDimension by remember(loader, url) { mutableStateOf(0) }
@@ -538,7 +576,7 @@ internal fun DlaFlowThumbnail(
             Image(
                 bitmap = image,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
                 modifier = Modifier.fillMaxSize().alpha(imageAlpha),
             )
         } ?: if (url.isBlank()) {

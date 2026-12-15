@@ -85,7 +85,7 @@ internal fun dashboardQuickAction(index: Int): DashboardAction = when (index) {
     else -> error("Unsupported dashboard quick action index: $index")
 }
 
-private val dashboardPanelShape = RoundedCornerShape(16.dp)
+private val dashboardPanelShape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
 private val dashboardLocale = Locale.forLanguageTag("pl-PL")
 private val dashboardZone = ZoneId.of("Europe/Warsaw")
 

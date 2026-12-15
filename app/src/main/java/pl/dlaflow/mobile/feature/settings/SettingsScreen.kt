@@ -1,5 +1,7 @@
 package pl.dlaflow.mobile.feature.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,62 +11,61 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.progressSemantics
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import pl.dlaflow.mobile.R
+import pl.dlaflow.mobile.core.designsystem.DlaFlowAvatar
 import pl.dlaflow.mobile.core.designsystem.DlaFlowBackHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowConfirmationDialog
 import pl.dlaflow.mobile.core.designsystem.DlaFlowDangerButton
-import pl.dlaflow.mobile.core.designsystem.DlaFlowIcon
+import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
 import pl.dlaflow.mobile.core.designsystem.DlaFlowKeyValue
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNavigationRow
 import pl.dlaflow.mobile.core.designsystem.DlaFlowPrimaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
-import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusBadge
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusStrip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowTextField
+import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 
 @Composable
 internal fun SettingsFeatureScreen(
     colors: DlaFlowComposeColors,
     state: SettingsUiState,
     content: SettingsContent,
+    thumbnailLoader: DlaFlowThumbnailLoader,
     onAction: (SettingsAction) -> Unit,
 ) {
     Column(
@@ -74,10 +75,9 @@ internal fun SettingsFeatureScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when (val route = state.route) {
-            SettingsRoute.List -> SettingsList(colors, state, content, onAction)
+            SettingsRoute.List -> SettingsList(colors, content, thumbnailLoader, onAction)
             is SettingsRoute.Detail -> SettingsDetailScreen(colors, state, content, route.kind, onAction)
         }
-        Spacer(Modifier.height(80.dp))
     }
 
     if (state.disconnectConfirmationVisible) {
@@ -101,51 +101,42 @@ internal fun SettingsFeatureScreen(
 @Composable
 private fun SettingsList(
     colors: DlaFlowComposeColors,
-    state: SettingsUiState,
     content: SettingsContent,
+    thumbnailLoader: DlaFlowThumbnailLoader,
     onAction: (SettingsAction) -> Unit,
 ) {
     DlaFlowScreenHeader(
         colors = colors,
         title = stringResource(R.string.settings_title),
-        subtitle = stringResource(R.string.settings_subtitle),
+        subtitle = "",
     )
-    SettingsAccountCard(colors, content)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+    SettingsAccountCard(colors, content, thumbnailLoader, onAction)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(DlaFlowDimensions.panelRadius),
+        color = colors.surface,
+        border = BorderStroke(DlaFlowDimensions.borderWidth, colors.border),
     ) {
-        content.items.forEach { item ->
-            DlaFlowNavigationRow(
-                colors = colors,
-                icon = settingsIcon(item.kind),
-                title = item.title,
-                subtitle = item.subtitle,
-                modifier = Modifier.testTag("settings_menu_${item.kind.name.lowercase(Locale.ROOT)}"),
-                onClick = { onAction(SettingsAction.Select(item.kind)) },
+        Column {
+            Text(
+                text = stringResource(R.string.settings_phone_controls),
+                color = colors.textStrong,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).semantics { heading() },
             )
-        }
-    }
-    DlaFlowCard(colors) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DlaFlowIcon(Icons.Rounded.PhoneAndroid, colors.primary, modifier = Modifier.size(38.dp))
-            Spacer(Modifier.width(11.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_phone_status), color = colors.textStrong, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                Text(content.phoneStatusMessage, color = colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            content.items.forEach { item ->
+                HorizontalDivider(color = colors.borderSubtle)
+                DlaFlowNavigationRow(
+                    colors = colors,
+                    icon = settingsIcon(item.kind),
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    modifier = Modifier.testTag("settings_menu_${item.kind.name.lowercase(Locale.ROOT)}"),
+                    onClick = { onAction(SettingsAction.Select(item.kind)) },
+                )
             }
         }
-        Spacer(Modifier.height(14.dp))
-        DlaFlowDangerButton(
-            colors = colors,
-            text = stringResource(R.string.settings_disconnect),
-            modifier = Modifier.fillMaxWidth().testTag("settings_disconnect_action"),
-            enabled = settingsDisconnectActionEnabled(state),
-            onClick = { onAction(SettingsAction.DisconnectRequested) },
-        )
     }
 }
 
@@ -161,18 +152,15 @@ private fun SettingsDetailScreen(
     DlaFlowBackHeader(
         colors = colors,
         title = detail.title,
-        subtitle = detail.description,
+        subtitle = "",
         backContentDescription = stringResource(R.string.settings_back),
         backButtonModifier = Modifier.testTag("settings_back"),
         onBack = { onAction(SettingsAction.Back) },
     )
-    DlaFlowCard(colors) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DlaFlowIcon(settingsIcon(kind), colors.primary, modifier = Modifier.size(40.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(detail.title, color = colors.textStrong, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.height(10.dp))
+    if (kind == SettingsKind.NOTIFICATIONS) {
+        SettingsNotificationPreferences(colors, content, onAction)
+    }
+    DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
         detail.rows.forEachIndexed { index, row ->
             DlaFlowKeyValue(
                 colors,
@@ -184,33 +172,17 @@ private fun SettingsDetailScreen(
                 valueModifier = Modifier.testTag("settings_key_value_${index}_value"),
             )
         }
-        if (kind == SettingsKind.APP) {
-            SettingsUpdateActions(colors, content, detail, onAction)
+        when (kind) {
+            SettingsKind.APP -> SettingsUpdateActions(colors, content, detail, onAction)
+            SettingsKind.SECURITY -> SettingsDeviceNameActions(colors, state, content.deviceName, onAction)
+            else -> Unit
         }
     }
 
     when (kind) {
-        SettingsKind.NOTIFICATIONS -> {
-            SettingsNotificationPreferences(colors, content, onAction)
-            DlaFlowPrimaryButton(
-                colors,
-                Icons.Rounded.NotificationsNone,
-                detail.primaryActionLabel ?: stringResource(R.string.settings_notifications_open),
-                modifier = Modifier.fillMaxWidth().testTag("settings_notifications_action"),
-                onClick = { onAction(SettingsAction.OpenNotificationSettings) },
-            )
-        }
-        SettingsKind.PREFERENCES -> if (detail.primaryActionLabel != null) {
-            DlaFlowPrimaryButton(
-                colors,
-                Icons.Rounded.Tune,
-                detail.primaryActionLabel,
-                modifier = Modifier.fillMaxWidth().testTag("settings_overlay_action"),
-                onClick = { onAction(SettingsAction.OpenOverlaySettings) },
-            )
-        }
+        SettingsKind.NOTIFICATIONS -> SettingsNotificationActions(colors, detail, onAction)
         SettingsKind.CALLER_ID -> SettingsCallerIdActions(colors, state, content, onAction)
-        SettingsKind.SECURITY -> DlaFlowCard(colors) {
+        SettingsKind.SECURITY -> DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
             Text(stringResource(R.string.settings_disconnect_description), color = colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
             DlaFlowDangerButton(
@@ -221,11 +193,86 @@ private fun SettingsDetailScreen(
                 onClick = { onAction(SettingsAction.DisconnectRequested) },
             )
         }
-        SettingsKind.ACCOUNT,
-        SettingsKind.INTEGRATIONS,
         SettingsKind.TEAM,
         SettingsKind.APP -> Unit
     }
+}
+
+@Composable
+private fun SettingsDeviceNameActions(
+    colors: DlaFlowComposeColors,
+    state: SettingsUiState,
+    currentName: String,
+    onAction: (SettingsAction) -> Unit,
+) {
+    Spacer(Modifier.height(12.dp))
+    val draft = state.deviceNameDraft
+    val saving = state.activeRenameRequestId != null
+    if (draft == null) {
+        DlaFlowSecondaryButton(
+            colors,
+            Icons.Rounded.Edit,
+            stringResource(R.string.settings_device_rename),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !saving && !state.disconnecting,
+            onClick = { onAction(SettingsAction.RenameRequested) },
+        )
+        return
+    }
+
+    val inputError = settingsDeviceNameError(draft)
+    val error = inputError ?: R.string.settings_device_rename_failed.takeIf { state.renameFailed }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DlaFlowTextField(
+            colors,
+            label = stringResource(R.string.settings_device_name),
+            value = draft,
+            onValueChange = { onAction(SettingsAction.DeviceNameChanged(it)) },
+            enabled = !saving,
+            isError = error != null,
+            supportingText = error?.let { stringResource(it) },
+        )
+        DlaFlowPrimaryButton(
+            colors,
+            Icons.Rounded.CheckCircle,
+            stringResource(if (saving) R.string.settings_device_rename_saving else R.string.settings_device_rename_save),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !saving && inputError == null && draft.trim() != currentName,
+            onClick = { onAction(SettingsAction.RenameSaved) },
+        )
+        DlaFlowSecondaryButton(
+            colors,
+            Icons.Rounded.Close,
+            stringResource(R.string.settings_cancel),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !saving,
+            onClick = { onAction(SettingsAction.RenameCancelled) },
+        )
+    }
+}
+
+@Composable
+private fun SettingsNotificationActions(
+    colors: DlaFlowComposeColors,
+    detail: SettingsDetail,
+    onAction: (SettingsAction) -> Unit,
+) {
+    detail.secondaryActionLabel?.let { label ->
+        DlaFlowSecondaryButton(
+            colors,
+            Icons.Rounded.Tune,
+            label,
+            modifier = Modifier.fillMaxWidth().testTag("settings_overlay_action"),
+            onClick = { onAction(SettingsAction.OpenOverlaySettings) },
+        )
+    }
+    DlaFlowSecondaryButton(
+        colors,
+        Icons.Rounded.NotificationsNone,
+        detail.primaryActionLabel ?: stringResource(R.string.settings_notifications_open),
+        modifier = Modifier.fillMaxWidth().testTag("settings_notifications_action"),
+        onClick = { onAction(SettingsAction.OpenNotificationSettings) },
+    )
 }
 
 @Composable
@@ -236,12 +283,13 @@ private fun SettingsNotificationPreferences(
 ) {
     if (content.notificationPreferences.isEmpty()) return
 
-    DlaFlowCard(colors) {
+    DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
         Text(
             text = stringResource(R.string.settings_notification_preferences_title),
             color = colors.textStrong,
             fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.semantics { heading() },
         )
         Text(
             text = content.notificationPreferenceSummary,
@@ -303,7 +351,6 @@ private fun SettingsNotificationPreferences(
             }
         }
     }
-    Spacer(Modifier.height(10.dp))
 }
 
 @Composable
@@ -313,7 +360,7 @@ private fun SettingsCallerIdActions(
     content: SettingsContent,
     onAction: (SettingsAction) -> Unit,
 ) {
-    DlaFlowCard(colors) {
+    DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
         if (content.callerIdAvailable && !content.callerIdOperational) {
             DlaFlowPrimaryButton(
                 colors,
@@ -425,35 +472,56 @@ private fun SettingsUpdateActions(
 }
 
 @Composable
-private fun SettingsAccountCard(colors: DlaFlowComposeColors, content: SettingsContent) {
-    DlaFlowCard(colors) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(colors.primary, colors.primary.copy(alpha = 0.72f)))),
-                contentAlignment = Alignment.Center,
+private fun SettingsAccountCard(
+    colors: DlaFlowComposeColors,
+    content: SettingsContent,
+    thumbnailLoader: DlaFlowThumbnailLoader,
+    onAction: (SettingsAction) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(DlaFlowDimensions.panelRadius),
+        color = colors.surface,
+        border = BorderStroke(DlaFlowDimensions.borderWidth, colors.border),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(content.displayName.take(1).uppercase(Locale("pl", "PL")), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                DlaFlowAvatar(
+                    colors,
+                    url = content.avatarUrl,
+                    loader = thumbnailLoader,
+                    initial = content.displayName.take(1).uppercase(Locale.ROOT),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(content.displayName, color = colors.textStrong, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    if (content.tenantName != content.displayName) {
+                        Text(content.tenantName, color = colors.textMuted, fontSize = 12.sp)
+                    }
+                    if (content.userEmail.isNotBlank()) {
+                        Text(content.userEmail, color = colors.textMuted, fontSize = 12.sp)
+                    }
+                }
             }
-            Spacer(Modifier.width(13.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(content.displayName, color = colors.textStrong, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(content.tenantName, color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(content.userEmail, color = colors.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            DlaFlowStatusBadge(colors, stringResource(R.string.settings_connected))
+            HorizontalDivider(color = colors.borderSubtle)
+            DlaFlowNavigationRow(
+                colors = colors,
+                icon = Icons.Rounded.PhoneAndroid,
+                title = stringResource(R.string.settings_connected_phone),
+                subtitle = content.deviceName,
+                modifier = Modifier.testTag("settings_menu_security"),
+                onClick = { onAction(SettingsAction.Select(SettingsKind.SECURITY)) },
+            )
         }
     }
 }
 
 private fun settingsIcon(kind: SettingsKind): ImageVector = when (kind) {
-    SettingsKind.ACCOUNT -> Icons.Rounded.AccountCircle
-    SettingsKind.SECURITY -> Icons.Rounded.Security
+    SettingsKind.SECURITY -> Icons.Rounded.PhoneAndroid
     SettingsKind.NOTIFICATIONS -> Icons.Rounded.NotificationsNone
-    SettingsKind.PREFERENCES -> Icons.Rounded.Tune
-    SettingsKind.INTEGRATIONS -> Icons.Rounded.Settings
     SettingsKind.TEAM -> Icons.Rounded.Groups
     SettingsKind.APP -> Icons.Rounded.PhoneAndroid
     SettingsKind.CALLER_ID -> Icons.Rounded.Call

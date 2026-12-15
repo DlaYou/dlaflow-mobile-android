@@ -2,6 +2,7 @@ package pl.dlaflow.mobile.feature.orders
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.dlaflow.mobile.MobileOrderAddress
 import pl.dlaflow.mobile.MobileOrderBadges
@@ -245,9 +246,9 @@ class OrdersMapperTest {
     }
 
     @Test
-    fun `single product card uses a shorter image frame than gallery`() {
-        assertEquals(1.7f, ordersProductImageAspectRatio(1))
-        assertEquals(1.45f, ordersProductImageAspectRatio(2))
+    fun `order amounts use the supplied currency with a safe fallback`() {
+        assertTrue(formatOrdersMoney(19.95, "EUR").contains("€"))
+        assertEquals(formatOrdersMoney(19.95), formatOrdersMoney(19.95, ""))
     }
 
     @Test

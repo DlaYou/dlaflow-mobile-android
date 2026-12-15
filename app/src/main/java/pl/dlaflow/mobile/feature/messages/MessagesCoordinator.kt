@@ -9,7 +9,9 @@ internal class MessagesCoordinator(
     private val postToMain: (() -> Unit) -> Unit,
     private val onUnauthorized: (Throwable, MessagesOperation, Boolean, () -> Unit, () -> Unit) -> Unit,
     private val onStateChanged: () -> Unit = {},
+    private val isVisible: () -> Boolean = { true },
 ) {
+
     fun open(token: String, query: MessagesQuery = stateHolder.state.query, allowUnauthorizedRetry: Boolean = true): Boolean {
         val request = stateHolder.beginListReset(token, query)
         executeList(token, request, MessagesOperation.ListReset(query), allowUnauthorizedRetry)
@@ -19,6 +21,18 @@ internal class MessagesCoordinator(
     fun refresh(token: String, allowUnauthorizedRetry: Boolean = true): Boolean {
         val request = stateHolder.beginListRefresh(token)
         executeList(token, request, MessagesOperation.ListRefresh, allowUnauthorizedRetry)
+        return true
+    }
+
+    fun syncVisible(token: String): Boolean {
+        if (!isVisible()) return false
+        if (stateHolder.state.route is MessagesRoute.Detail) {
+            val request = stateHolder.beginSilentDetailSync(token) ?: return false
+            executeDetail(token, request, MessagesOperation.Detail(request.threadId, request.mode), false)
+        } else {
+            val request = stateHolder.beginSilentListSync(token) ?: return false
+            executeList(token, request, MessagesOperation.ListRefresh, false)
+        }
         return true
     }
 
@@ -80,6 +94,7 @@ internal class MessagesCoordinator(
         is MessagesOperation.Detail -> when (operation.mode) {
             MessagesDetailLoadMode.INITIAL,
             MessagesDetailLoadMode.REFRESH,
+            MessagesDetailLoadMode.SYNC,
             -> openThread(token, operation.threadId, allowUnauthorizedRetry = false)
             MessagesDetailLoadMode.LOAD_MORE -> loadMoreDetail(token, allowUnauthorizedRetry = false)
         }
@@ -101,19 +116,23 @@ internal class MessagesCoordinator(
 
     private fun executeList(token: String, request: MessagesListRequest, operation: MessagesOperation, allowUnauthorizedRetry: Boolean) {
         executor.execute {
-            runCatching { gateway.loadPage(token, request.query, request.cursor) }
+            runCatching { gateway.loadPage(token, request.query, request.cursor, request.knownThreadIds) }
                 .onSuccess { content -> postToMain { if (stateHolder.acceptListSuccess(request, content)) onStateChanged() } }
                 .onFailure { error -> postToMain { handleListFailure(token, request, operation, error, allowUnauthorizedRetry) } }
         }
     }
 
     private fun executeDetail(token: String, request: MessagesDetailRequest, operation: MessagesOperation, allowUnauthorizedRetry: Boolean) {
+        val knownIds = stateHolder.state.detailContentOrNull()?.messages.orEmpty().map { it.id }.toSet()
         executor.execute {
-            runCatching { gateway.loadDetail(token, request.threadId, request.cursor) }
+            runCatching {
+                if (request.mode == MessagesDetailLoadMode.SYNC) loadLatestDetail(token, request.threadId, knownIds)
+                else gateway.loadDetail(token, request.threadId, request.cursor)
+            }
                 .onSuccess { content ->
                     postToMain {
                         if (stateHolder.acceptDetailSuccess(request, content)) {
-                            if (content.readAt == null) {
+                            if (content.readAt == null && isVisible()) {
                                 markThreadRead(token, allowUnauthorizedRetry = allowUnauthorizedRetry)
                             }
                             onStateChanged()
@@ -122,6 +141,22 @@ internal class MessagesCoordinator(
                 }
                 .onFailure { error -> postToMain { handleDetailFailure(token, request, operation, error, allowUnauthorizedRetry) } }
         }
+    }
+
+    private fun loadLatestDetail(token: String, threadId: String, knownIds: Set<String>): MessageThreadDetail {
+        val latest = gateway.loadDetail(token, threadId, null)
+        var messages = latest.messages
+        var cursor = latest.nextCursor
+        val consumed = mutableSetOf<String>()
+        var pages = 1
+        while (knownIds.isNotEmpty() && messages.none { it.id in knownIds } && cursor != null && pages < 5 && consumed.add(cursor)) {
+            val older = gateway.loadDetail(token, threadId, cursor)
+            messages = (older.messages + messages).distinctBy(MessageBubble::id)
+            cursor = older.nextCursor
+            pages++
+        }
+        val hasGap = knownIds.isNotEmpty() && messages.none { it.id in knownIds } && cursor != null
+        return latest.copy(messages = messages, syncGapCursor = cursor.takeIf { hasGap })
     }
 
     private fun executeMutation(token: String, request: MessagesMutationRequest, operation: MessagesOperation, allowUnauthorizedRetry: Boolean) {
@@ -152,6 +187,15 @@ internal class MessagesCoordinator(
     }
 
     private fun handleListFailure(token: String, request: MessagesListRequest, operation: MessagesOperation, error: Throwable, allowUnauthorizedRetry: Boolean) {
+        if (request.mode == MessagesListLoadMode.SYNC) {
+            if (mapMessagesFailure(error) == MessagesFailure.NoAccess) {
+                if (stateHolder.acceptListNoAccess(request)) onStateChanged()
+            } else if (stateHolder.pauseSilentSync(request)) {
+                if (mapMessagesFailure(error) is MessagesFailure.Unauthorized) onUnauthorized(error, operation, false, {}, {})
+                onStateChanged()
+            }
+            return
+        }
         when (val failure = mapMessagesFailure(error)) {
             is MessagesFailure.Unauthorized -> {
                 val terminal = failure.message.takeIf { !allowUnauthorizedRetry }
@@ -169,6 +213,15 @@ internal class MessagesCoordinator(
     }
 
     private fun handleDetailFailure(token: String, request: MessagesDetailRequest, operation: MessagesOperation, error: Throwable, allowUnauthorizedRetry: Boolean) {
+        if (request.mode == MessagesDetailLoadMode.SYNC) {
+            if (mapMessagesFailure(error) == MessagesFailure.NoAccess) {
+                if (stateHolder.acceptDetailNoAccess(request)) onStateChanged()
+            } else if (stateHolder.pauseSilentSync(request)) {
+                if (mapMessagesFailure(error) is MessagesFailure.Unauthorized) onUnauthorized(error, operation, false, {}, {})
+                onStateChanged()
+            }
+            return
+        }
         when (val failure = mapMessagesFailure(error)) {
             is MessagesFailure.Unauthorized -> {
                 val terminal = failure.message.takeIf { !allowUnauthorizedRetry }

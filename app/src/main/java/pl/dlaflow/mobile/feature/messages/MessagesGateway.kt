@@ -3,7 +3,7 @@ package pl.dlaflow.mobile.feature.messages
 import pl.dlaflow.mobile.MobileApiClient
 
 internal interface MessagesGateway {
-    fun loadPage(token: String, query: MessagesQuery, cursor: String?): MessagesContent
+    fun loadPage(token: String, query: MessagesQuery, cursor: String?, knownThreadIds: List<String> = emptyList()): MessagesContent
     fun loadDetail(token: String, threadId: String, cursor: String?): MessageThreadDetail
     fun markRead(token: String, threadId: String): MessageOperation
     fun refreshThread(token: String, threadId: String): MessageOperation
@@ -13,15 +13,18 @@ internal interface MessagesGateway {
 internal class MobileApiMessagesGateway(
     private val clientProvider: () -> MobileApiClient,
 ) : MessagesGateway {
-    override fun loadPage(token: String, query: MessagesQuery, cursor: String?): MessagesContent =
-        clientProvider().listMessages(
+    override fun loadPage(token: String, query: MessagesQuery, cursor: String?, knownThreadIds: List<String>): MessagesContent {
+        val page = clientProvider().listMessages(
             token = token,
             search = query.search,
             channel = query.channel.queryValue,
             unreadOnly = query.filter == MessagesFilter.UNREAD,
             cursor = cursor,
             limit = MESSAGES_PAGE_LIMIT,
-        ).toMessagesContent()
+            knownThreadIds = knownThreadIds,
+        )
+        return page.toMessagesContent().copy(knownThreads = page.knownThreads?.map { MessageReadSnapshot(it.id, it.readAt, it.status) })
+    }
 
     override fun loadDetail(token: String, threadId: String, cursor: String?): MessageThreadDetail {
         val client = clientProvider()
