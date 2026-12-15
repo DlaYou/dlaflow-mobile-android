@@ -130,6 +130,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.time.Duration
 import java.time.OffsetDateTime
@@ -377,7 +378,7 @@ internal fun MobileAssistantScreen(
     val backAction = mobileAssistantBackAction(route)
 
     DlaFlowTheme(dark = dark) { colors ->
-        val screenBackground = if (assistantVisible && selectedTab == MobileAssistantTab.DASHBOARD) {
+        val screenBackground = if (assistantVisible) {
             colors.material.background
         } else {
             colors.appBg
@@ -687,6 +688,17 @@ private fun AssistantContent(
     }
     val latestMessagesState = rememberUpdatedState(messagesState)
     val latestMessagesAction = rememberUpdatedState(onMessagesAction)
+    LaunchedEffect(selectedTab, mobileOverlayScreen) {
+        if (selectedTab == MobileAssistantTab.MESSAGES && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) {
+            while (true) {
+                delay(15_000L)
+                // Defer structural changes until the operator finishes reading/scrolling the list.
+                if (!contentScrollState.isScrollInProgress && (latestMessagesState.value.route is MessagesRoute.Detail || contentScrollState.value == 0)) {
+                    latestMessagesAction.value(MessagesAction.SyncVisible)
+                }
+            }
+        }
+    }
     LaunchedEffect(selectedTab, messagesState.route) {
         var scrolledAwayFromTop = false
         var scrollWasInProgress = false
@@ -708,7 +720,7 @@ private fun AssistantContent(
                 selectedTab == MobileAssistantTab.MESSAGES &&
                 currentMessagesState.route is MessagesRoute.Detail &&
                 !currentMessagesState.isLoadingMore &&
-                currentMessagesState.detailContentOrNull()?.nextCursor != null
+                (currentMessagesState.detailContentOrNull()?.nextCursor != null || currentMessagesState.syncGapCursor != null)
             ) {
                 scrolledAwayFromTop = false
                 scrollWasInProgress = false
@@ -858,6 +870,7 @@ private fun AssistantContent(
                         colors = colors,
                         state = settingsState,
                         content = settingsContent,
+                        thumbnailLoader = thumbnailLoader,
                         onAction = onSettingsAction,
                     )
                 }
@@ -921,7 +934,7 @@ private fun ProductsTab(
     if (visibleTasks.isEmpty()) {
         ProductPhotoTaskMicroNotice(colors, onRefresh)
     } else {
-        SectionTitle(colors, "Zdjęcia z telefonu", "Zadania wysłane z panelu")
+        SectionTitle(colors, "Zdjęcia z telefonu")
         visibleTasks.forEachIndexed { index, task ->
             AssistantPhotoTaskCard(colors, task, index == 0, onTakePhoto, onPickPhoto, onCompletePhotoTask)
         }
@@ -929,7 +942,6 @@ private fun ProductsTab(
 
     ProductListHeader(
         colors = colors,
-        summary = productsSummary(mobileProductsTotal, mobileProducts.size, mobileProductsLoading, mobileProductsReadOnly, mobileProductsNoAccess),
         refreshing = mobileProductsLoading,
         onRefresh = onRefresh,
     )
@@ -1018,13 +1030,12 @@ private fun ProductSearchField(
 @Composable
 internal fun ProductListHeader(
     colors: DlaFlowComposeColors,
-    summary: String,
     refreshing: Boolean,
     onRefresh: () -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            DlaFlowScreenHeader(colors, "Produkty", summary)
+            DlaFlowScreenHeader(colors, "Produkty", "")
         }
         DlaFlowHeaderIconButton(
             colors = colors,
@@ -1598,27 +1609,6 @@ private sealed class ProductQuickEditTarget {
     ) : ProductQuickEditTarget()
 }
 
-private fun productsSummary(total: Int, visible: Int, loading: Boolean, readOnly: Boolean, noAccess: Boolean): String {
-    val count = total.coerceAtLeast(visible)
-    val base = when {
-        loading && visible == 0 -> "ładowanie listy"
-        count == 1 -> "1 produkt"
-        count > 1 -> "$count produktów"
-        else -> "lista produktów"
-    }
-    val mode = when {
-        noAccess -> "brak dostępu"
-        readOnly -> "tylko podgląd"
-        else -> "edycja z telefonu"
-    }
-
-    return if (loading && visible > 0) {
-        "$base · odświeżam · $mode"
-    } else {
-        "$base · $mode"
-    }
-}
-
 private fun productReference(sku: String, ean: String): String {
     val parts = mutableListOf<String>()
     if (sku.isNotBlank()) {
@@ -1785,7 +1775,7 @@ private fun MessagesTab(
     onOpenNotifications: () -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit,
 ) {
-    SectionTitle(colors, "Wiadomości", "Ostatnie sprawy klienta i operacji")
+    SectionTitle(colors, "Wiadomości")
     LegacyNotificationsList(colors, dashboard?.notifications.orEmpty(), onOpenNotifications, onOpenNotification, loading)
 }
 
@@ -2122,7 +2112,7 @@ private fun NotificationsScreen(
                 )
             }
             Spacer(Modifier.width(10.dp))
-            DlaFlowScreenHeader(colors, "Powiadomienia", "Sprawy z panelu i telefonu")
+            DlaFlowScreenHeader(colors, "Powiadomienia", "")
         }
         NotificationFilterTabs(colors, selectedFilter, onFilterChange)
         val visible = filterDashboardNotifications(notifications, selectedFilter)
@@ -2226,8 +2216,8 @@ private fun NotificationEmptyRow(
 }
 
 @Composable
-private fun SectionTitle(colors: DlaFlowComposeColors, title: String, subtitle: String) {
-    DlaFlowScreenHeader(colors, title, subtitle)
+private fun SectionTitle(colors: DlaFlowComposeColors, title: String) {
+    DlaFlowScreenHeader(colors, title, "")
 }
 
 @Composable

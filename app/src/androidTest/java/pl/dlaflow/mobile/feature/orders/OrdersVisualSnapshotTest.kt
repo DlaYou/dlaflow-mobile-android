@@ -1,17 +1,24 @@
 package pl.dlaflow.mobile.feature.orders
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -41,11 +48,20 @@ class OrdersVisualSnapshotTest {
     }
 
     @Test
+    fun capturesSyntheticDetailInLight() {
+        captureDetail("orders-detail-light", dark = false)
+    }
+
+    @Test
     fun capturesSyntheticDetailInDark() {
+        captureDetail("orders-detail-dark", dark = true)
+    }
+
+    private fun captureDetail(name: String, dark: Boolean) {
         capture(
-            name = "orders-detail-dark",
-            dark = true,
-            expectedText = "Szczegóły zamówienia",
+            name = name,
+            dark = dark,
+            expectedText = "#ORD-1001",
             state = listState().copy(
                 route = OrdersRoute.Detail("ORD-1001"),
                 detailState = DlaFlowUiState.Content(detail()),
@@ -54,14 +70,18 @@ class OrdersVisualSnapshotTest {
     }
 
     private fun capture(name: String, dark: Boolean, state: OrdersUiState, expectedText: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val photo = instrumentation.context.assets.open(SampleProductPhoto).use { input ->
+            requireNotNull(BitmapFactory.decodeStream(input)).asImageBitmap()
+        }
         composeRule.setContent {
             DlaFlowTheme(dark = dark) { colors ->
                 Surface(color = colors.appBg) {
-                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                         OrdersFeatureScreen(
                             colors = colors,
                             state = state,
-                            thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> null },
+                            thumbnailLoader = DlaFlowThumbnailLoader { url, _ -> photo.takeIf { url == SampleProductPhoto } },
                             leadContent = {},
                             onAction = {},
                         )
@@ -70,9 +90,16 @@ class OrdersVisualSnapshotTest {
             }
         }
         composeRule.onNodeWithText(expectedText).assertIsDisplayed()
+        val isDetail = state.route is OrdersRoute.Detail
+        val photoTag = if (isDetail) "orders_detail_product_photo" else "orders_list_product_photo"
+        val photoBounds = composeRule.onAllNodesWithTag(photoTag, useUnmergedTree = true)
+            .onFirst().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val minimumSize = if (isDetail) 96.dp else 140.dp
+        assertTrue(photoBounds.right - photoBounds.left >= minimumSize)
+        assertTrue(photoBounds.bottom - photoBounds.top >= minimumSize)
         composeRule.waitForIdle()
 
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val context = instrumentation.targetContext
         val configuration = context.resources.configuration
         val fontPercent = (configuration.fontScale * 100).toInt()
         val outputDir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
@@ -90,7 +117,7 @@ class OrdersVisualSnapshotTest {
         listState = DlaFlowUiState.Content(
             OrdersListContent(
                 items = listOf(
-                    row("order-1", "ORD-1001", "Anna Testowa", "Koszulka testowa · 2 szt.", "warning"),
+                    row("order-1", "ORD-1001", "Anna Testowa", "Pamiątka Pierwszej Komunii", "warning").copy(thumbnailUrl = SampleProductPhoto),
                     row("order-2", "ORD-1002", "Jan Testowy", "Buty testowe", "info"),
                     row("order-3", "ORD-1003", "Firma Przykładowa", "Akcesoria magazynowe", "success"),
                 ),
@@ -134,7 +161,7 @@ class OrdersVisualSnapshotTest {
         shippingDeadlineAt = Instant.now().plus(Duration.ofHours(18)).toString(),
         status = "W realizacji",
         statusTone = "info",
-        productSummary = "Koszulka testowa",
+        productSummary = "Pamiątka Pierwszej Komunii",
         itemCount = 2,
         customer = OrderCustomer("Anna Testowa", "anna@example.invalid", "anna-test", "+48 100 200 300"),
         delivery = OrderDelivery(
@@ -142,11 +169,15 @@ class OrdersVisualSnapshotTest {
             method = "Paczkomat",
         ),
         payment = OrderPayment("PLN", "Przelew", 149.99, "Opłacone", "success"),
-        items = listOf(OrderItem("item-1", "Koszulka testowa", "SKU-TEST", 2, 149.99, 74.995)),
+        items = listOf(OrderItem("item-1", "Pamiątka Pierwszej Komunii", "SKU-TEST", 2, 149.99, 74.995, image = SampleProductPhoto)),
         shipments = listOf(OrderShipment("shipment-1", "InPost", true, "Nadana", "TEST-TRACK")),
         messages = listOf(OrderMessage("message-1", "Klient", "Proszę o szybką wysyłkę.", "2026-07-18T10:00:00Z")),
         documentsCount = 1,
         internalNotesCount = 0,
         statusHistoryCount = 2,
     )
+
+    private companion object {
+        const val SampleProductPhoto = "orders-product-fixture.jpg"
+    }
 }

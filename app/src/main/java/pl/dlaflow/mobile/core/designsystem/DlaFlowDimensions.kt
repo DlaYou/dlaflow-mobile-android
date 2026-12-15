@@ -6,6 +6,7 @@ internal object DlaFlowDimensions {
     val flatElevation = 0.dp
     val borderWidth = 1.dp
     val controlRadius = 8.dp
+    val panelRadius = 16.dp
     val pillRadius = 999.dp
     val headerGap = 2.dp
     val cardPadding = 14.dp

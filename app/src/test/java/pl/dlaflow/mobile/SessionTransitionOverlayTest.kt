@@ -1,28 +1,23 @@
 package pl.dlaflow.mobile
 
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class SessionTransitionOverlayTest {
     @Test
-    fun `session transition background uses one solid color`() {
-        assertArrayEquals(
-            intArrayOf(0xFF0F131D.toInt(), 0xFF0F131D.toInt()),
-            sessionTransitionBackgroundColors(dark = true),
-        )
-        assertArrayEquals(
-            intArrayOf(0xFFF8F9FC.toInt(), 0xFFF8F9FC.toInt()),
-            sessionTransitionBackgroundColors(dark = false),
-        )
-    }
+    fun `Android and in-app startup share the same background and icon`() {
+        val overlay = File("src/main/java/pl/dlaflow/mobile/DlaFlowSessionTransitionOverlay.kt").readText()
+        assertTrue(overlay.contains("setBackgroundResource(R.color.df_splash_bg)"))
+        assertTrue(overlay.contains("setImageResource(R.drawable.dlaflow_splash_loader_static)"))
 
-    @Test
-    fun `session transition overlay is opaque`() {
-        assertEquals(0xFF0F131D.toInt(), sessionTransitionOverlayColor(dark = true))
-        assertEquals(0xFFF8F9FC.toInt(), sessionTransitionOverlayColor(dark = false))
+        for (folder in listOf("values", "values-night")) {
+            val styles = File("src/main/res/$folder/styles.xml").readText()
+            val colors = File("src/main/res/$folder/colors.xml").readText()
+            assertTrue(styles.contains(">@color/df_splash_bg</item>"))
+            assertTrue(styles.contains(">@drawable/dlaflow_splash_loader_static</item>"))
+            assertTrue(colors.contains(">@color/df_app_bg</color>"))
+        }
     }
 
     @Test

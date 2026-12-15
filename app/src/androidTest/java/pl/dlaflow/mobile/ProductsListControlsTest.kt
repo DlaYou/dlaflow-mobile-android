@@ -61,7 +61,7 @@ class ProductsListControlsTest {
                         var refreshing by remember { mutableStateOf(false) }
                         Surface(color = colors.appBg) {
                             Column(Modifier.width(width.dp).padding(20.dp)) {
-                                ProductListHeader(colors, "21 produktów", refreshing) {
+                                ProductListHeader(colors, refreshing) {
                                     refreshCount++
                                     refreshing = true
                                 }

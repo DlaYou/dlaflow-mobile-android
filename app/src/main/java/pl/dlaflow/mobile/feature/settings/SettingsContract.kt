@@ -1,13 +1,14 @@
 package pl.dlaflow.mobile.feature.settings
 
+import pl.dlaflow.mobile.R
+
+private const val settingsDeviceNameMaxLength = 80
+
 internal const val SETTINGS_CALLER_ID_PHONE_MAX_LENGTH = 64
 
 internal enum class SettingsKind {
-    ACCOUNT,
     SECURITY,
     NOTIFICATIONS,
-    PREFERENCES,
-    INTEGRATIONS,
     TEAM,
     APP,
     CALLER_ID,
@@ -83,10 +84,12 @@ internal data class SettingsInput(
     val textResolver: SettingsTextResolver,
     val notificationPreferenceSummary: String = "",
     val notificationPreferences: List<SettingsNotificationPreference> = emptyList(),
+    val avatarUrl: String = "",
 )
 
 internal data class SettingsContent(
     val displayName: String,
+    val avatarUrl: String,
     val userEmail: String,
     val tenantName: String,
     val deviceName: String,
@@ -121,12 +124,27 @@ internal data class SettingsUiState(
     val disconnectConfirmationVisible: Boolean = false,
     val disconnecting: Boolean = false,
     val activeDisconnectRequestId: Long? = null,
+    val deviceNameDraft: String? = null,
+    val activeRenameRequestId: Long? = null,
+    val renameFailed: Boolean = false,
 )
 
 internal data class SettingsDisconnectRequest(
     val requestId: Long,
     val sessionEpoch: Long,
 )
+
+internal data class SettingsRenameRequest(val requestId: Long, val sessionEpoch: Long)
+
+internal fun settingsDeviceNameError(value: String): Int? {
+    val name = value.trim()
+    return when {
+        name.isEmpty() -> R.string.pairing_error_name_required
+        name.codePointCount(0, name.length) > settingsDeviceNameMaxLength -> R.string.pairing_error_name_long
+        name.any(Char::isISOControl) -> R.string.pairing_error_name_invalid
+        else -> null
+    }
+}
 
 internal data class SettingsCallerIdLookupRequest(
     val requestId: Long,
@@ -167,6 +185,10 @@ internal sealed interface SettingsAction {
     data object OpenOverlaySettings : SettingsAction
     data object OpenAppSystemSettings : SettingsAction
     data class NotificationPreferenceChanged(val key: String, val enabled: Boolean) : SettingsAction
+    data object RenameRequested : SettingsAction
+    data class DeviceNameChanged(val value: String) : SettingsAction
+    data object RenameCancelled : SettingsAction
+    data object RenameSaved : SettingsAction
     data object DisconnectRequested : SettingsAction
     data object DisconnectDismissed : SettingsAction
     data object DisconnectConfirmed : SettingsAction
@@ -183,5 +205,6 @@ internal sealed interface SettingsEffect {
     data object OpenOverlaySettings : SettingsEffect
     data object OpenAppSystemSettings : SettingsEffect
     data class NotificationPreferenceChanged(val key: String, val enabled: Boolean) : SettingsEffect
+    data class Rename(val request: SettingsRenameRequest, val name: String) : SettingsEffect
     data class Disconnect(val request: SettingsDisconnectRequest) : SettingsEffect
 }

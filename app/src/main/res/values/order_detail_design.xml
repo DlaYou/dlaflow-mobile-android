@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orders_section_payment_details">Szczegóły płatności</string>
+    <string name="orders_detail_expand">Rozwiń</string>
+    <string name="orders_detail_collapse">Zwiń</string>
+</resources>

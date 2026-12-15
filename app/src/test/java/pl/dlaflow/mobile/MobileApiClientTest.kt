@@ -59,6 +59,24 @@ class MobileApiClientTest {
     }
 
     @Test
+    fun `account avatar is accepted only from the private mobile media route`() {
+        val path = "/api/mobile/me/avatar/11111111-2222-4333-8444-555555555555.webp"
+        val baseUrl = "https://panel.dlayou.pl"
+        assertEquals(path, resolveMobileMediaPath(baseUrl, path))
+        assertNull(resolveMobileMediaPath(baseUrl, "$path?variant=thumb"))
+        assertNull(resolveMobileMediaPath(baseUrl, "https://other.example.test$path"))
+        assertNull(resolveMobileMediaPath(baseUrl, "/api/mobile/me/avatar/../orders.webp"))
+        assertNull(resolveMobileMediaPath(baseUrl, "/api/auth/avatar/11111111-2222-4333-8444-555555555555.webp"))
+
+        withSingleJsonResponse(
+            """{"data":{"device":{"id":"device-1","name":"Telefon"},"tenant":{"name":"Firma"},"user":{"email":"operator@example.test","avatarUrl":"$path"}}}""",
+        ) { client, requestPath ->
+            assertEquals(path, client.verifySession("token").avatarUrl)
+            assertEquals("/api/mobile/me", requestPath.get())
+        }
+    }
+
+    @Test
     fun `mobile media redirect is not followed to foreign origin`() {
         val redirectServer = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
         val foreignServer = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply {
@@ -623,6 +641,7 @@ class MobileApiClientTest {
             assertEquals("paired-device-7", secondDeviceId.get())
             assertEquals("paired-device-7", session.deviceId)
             assertEquals("mobile-token", session.token)
+            assertEquals("", session.avatarUrl)
         } finally {
             server.close()
             executor.shutdownNow()
@@ -1073,6 +1092,62 @@ class MobileApiClientTest {
     }
 
     @Test
+    fun `message read snapshots encode requested ids and preserve omitted deleted ids`() {
+        val response = """{"data":{"items":[],"total":0,"unreadCount":0,"knownThreads":[{"id":"thread/one","readAt":"2026-12-13T12:00:00Z","status":"read"},{"id":"thread?two","readAt":null,"status":"unread"}]}}"""
+        withMessageJsonResponses(listOf("200 OK" to response)) { client, requests, signer ->
+            val page = client.listMessages("token", "", "all", true, null, 20, listOf("thread/one", "thread?two", "deleted"))
+            val expectedPath = "/api/mobile/messages?limit=20&unreadOnly=true&knownThreadIds=thread%2Fone%2Cthread%3Ftwo%2Cdeleted"
+            assertEquals(expectedPath, requests.single().path)
+            val snapshots = requireNotNull(page.knownThreads)
+            assertEquals(listOf("thread/one", "thread?two"), snapshots.map { it.id })
+            assertEquals("read", snapshots.first().status)
+            assertEquals("2026-12-13T12:00:00Z", snapshots.first().readAt)
+            assertNull(snapshots.last().readAt)
+            assertEquals("v1\nGET\n$expectedPath\n${sha256Hex(byteArrayOf())}\n1783540000\nnonce-abc-123456\ndevice-123", signer.lastCanonical)
+        }
+        withSingleJsonResponse("""{"data":{"items":[],"total":0,"unreadCount":0,"knownThreads":[]}}""") { client, _ ->
+            assertEquals(emptyList<MobileMessageReadSnapshot>(), client.listMessages("token", "", "all", false, null, 20, listOf("deleted")).knownThreads)
+        }
+        withSingleJsonResponse("""{"data":{"items":[],"total":0,"unreadCount":0}}""") { client, _ ->
+            assertNull(client.listMessages("token", "", "all", false, null, 20).knownThreads)
+        }
+    }
+
+    @Test
+    fun `message snapshot transport caps ids and rejects invalid or unrelated snapshots`() {
+        val client = MobileApiClient("http://127.0.0.1:1")
+        listOf("", " ", "x".repeat(201), "thread,other", "thread\nprivate").forEach { invalidId ->
+            assertThrows(IllegalArgumentException::class.java) { client.listMessages("token", "", "all", false, null, 20, listOf(invalidId)) }
+        }
+        listOf("", " ", "not-a-uuid", "1-1-1-1-1", "x".repeat(121), "2cda9335-b772-4f7c-95e0-b1f0c41056c2\nprivate").forEach { invalidId ->
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            client.listMessages("token", "", "all", false, null, 20, (1..101).map { "thread-$it" })
+        }
+        val tooMany = JSONArray().apply { repeat(101) { put(JSONObject().put("id", "thread-1").put("readAt", JSONObject.NULL).put("status", "read")) } }
+        listOf(
+            """[{"id":"foreign","readAt":null,"status":"read"}]""",
+            """[{"id":"thread-1","readAt":null,"status":"read"},{"id":"thread-1","readAt":null,"status":"read"}]""",
+            """[{"id":2,"readAt":null,"status":"read"}]""",
+            """[{"id":"thread-1","readAt":null,"status":true}]""",
+            """[{"id":"thread-1","status":"read"}]""",
+            tooMany.toString(),
+        ).forEach { snapshots ->
+            withSingleJsonResponse("""{"data":{"items":[],"total":0,"unreadCount":0,"knownThreads":$snapshots}}""") { endpointClient, _ ->
+                val error = assertThrows(IllegalStateException::class.java) {
+                    endpointClient.listMessages("token", "", "all", false, null, 20, listOf("thread-1"))
+                }
+                assertEquals("Invalid mobile message response.", error.message)
+            }
+        }
+        val ids = (1..100).map { "thread-$it" }
+        val snapshots = JSONArray().apply { ids.forEach { put(JSONObject().put("id", it).put("readAt", JSONObject.NULL).put("status", "unread")) } }
+        withSingleJsonResponse("""{"data":{"items":[],"total":0,"unreadCount":100,"knownThreads":$snapshots}}""") { endpointClient, _ ->
+            assertEquals(100, endpointClient.listMessages("token", "", "all", false, null, 20, ids).knownThreads!!.size)
+        }
+    }
+
+    @Test
     fun `message methods reject blank ids and invalid reply bodies`() {
         val client = MobileApiClient("http://127.0.0.1:1")
         assertThrows(IllegalArgumentException::class.java) { client.getMessageThread("token", " ", null, 1) }
@@ -1107,6 +1182,52 @@ class MobileApiClientTest {
         try {
             action(MobileApiClient("http://127.0.0.1:${server.localPort}"), requestPath)
             responseFuture.get(2, TimeUnit.SECONDS)
+        } finally {
+            server.close()
+            executor.shutdownNow()
+        }
+    }
+
+    private data class CapturedMessageRequest(val method: String, val path: String, val headers: Map<String, String>, val body: String)
+
+    private fun withMessageJsonResponses(
+        responses: List<Pair<String, String>>,
+        action: (MobileApiClient, List<CapturedMessageRequest>, FakeMobileRequestSigner) -> Unit,
+    ) {
+        val requests = mutableListOf<CapturedMessageRequest>()
+        val server = ServerSocket(0, responses.size, InetAddress.getByName("127.0.0.1"))
+        val executor = Executors.newSingleThreadExecutor()
+        val future = executor.submit {
+            responses.forEach { (status, response) ->
+                server.accept().use { socket ->
+                    val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+                    val requestLine = reader.readLine().orEmpty().split(" ")
+                    val requestHeaders = generateSequence { reader.readLine() }.takeWhile { it.isNotEmpty() }
+                        .associate { it.substringBefore(":").lowercase(java.util.Locale.ROOT) to it.substringAfter(":").trim() }
+                    val body = CharArray(requestHeaders["content-length"]?.toInt() ?: 0)
+                    var offset = 0
+                    while (offset < body.size) {
+                        val count = reader.read(body, offset, body.size - offset)
+                        check(count > 0)
+                        offset += count
+                    }
+                    requests += CapturedMessageRequest(requestLine[0], requestLine[1], requestHeaders, String(body))
+                    val bytes = response.toByteArray(Charsets.UTF_8)
+                    val headers = "HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().use { output -> output.write(headers.toByteArray()); output.write(bytes) }
+                }
+            }
+        }
+        try {
+            val signer = FakeMobileRequestSigner()
+            action(MobileApiClient(
+                baseUrl = "http://127.0.0.1:${server.localPort}",
+                requestSigner = signer,
+                deviceIdProvider = { "device-123" },
+                nowMillis = { 1_783_540_000_123L },
+                nonceFactory = { "nonce-abc-123456" },
+            ), requests, signer)
+            future.get(2, TimeUnit.SECONDS)
         } finally {
             server.close()
             executor.shutdownNow()

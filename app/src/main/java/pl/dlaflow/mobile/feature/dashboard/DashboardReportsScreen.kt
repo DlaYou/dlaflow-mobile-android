@@ -35,7 +35,7 @@ internal fun DashboardReportsScreen(
     DlaFlowBackHeader(
         colors = colors,
         title = stringResource(R.string.dashboard_reports_title),
-        subtitle = stringResource(R.string.dashboard_reports_subtitle),
+        subtitle = "",
         backContentDescription = stringResource(R.string.dashboard_reports_back),
         onBack = onBack,
     )

@@ -14,6 +14,10 @@ internal class SettingsCoordinator(
                     onEffect(SettingsEffect.CallerIdPhoneChanged(stateHolder.state.callerIdPhone))
                 }
             }
+            SettingsAction.RenameRequested -> stateHolder.openRename(content.deviceName)
+            is SettingsAction.DeviceNameChanged -> stateHolder.editDeviceName(action.value)
+            SettingsAction.RenameCancelled -> stateHolder.cancelRename()
+            SettingsAction.RenameSaved -> stateHolder.beginRename(content.deviceName)?.let(onEffect)
             SettingsAction.DisconnectRequested -> stateHolder.requestDisconnect()
             SettingsAction.DisconnectDismissed -> stateHolder.dismissDisconnect()
             SettingsAction.DisconnectConfirmed -> stateHolder.beginDisconnect()?.let {
@@ -41,7 +45,7 @@ internal class SettingsCoordinator(
             SettingsAction.OpenNotificationSettings -> emitFor(SettingsKind.NOTIFICATIONS) {
                 SettingsEffect.OpenNotificationSettings
             }
-            SettingsAction.OpenOverlaySettings -> emitFor(SettingsKind.PREFERENCES) {
+            SettingsAction.OpenOverlaySettings -> emitFor(SettingsKind.NOTIFICATIONS) {
                 SettingsEffect.OpenOverlaySettings.takeIf { !content.canAutoOpenTasks }
             }
             SettingsAction.OpenAppSystemSettings -> emitFor(SettingsKind.APP) {
@@ -54,6 +58,9 @@ internal class SettingsCoordinator(
     }
 
     fun replaceSession(sessionEpoch: Long): Boolean = stateHolder.replaceSession(sessionEpoch)
+
+    fun finishRename(request: SettingsRenameRequest, success: Boolean): Boolean =
+        stateHolder.finishRename(request, success)
 
     fun acceptDisconnectFailure(request: SettingsDisconnectRequest): Boolean =
         stateHolder.acceptDisconnectFailure(request)

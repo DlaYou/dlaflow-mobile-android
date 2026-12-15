@@ -1,6 +1,9 @@
 package pl.dlaflow.mobile.feature.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsCoordinatorTest {
@@ -14,6 +17,7 @@ class SettingsCoordinatorTest {
         coordinator.onAction(SettingsAction.Select(SettingsKind.NOTIFICATIONS), content)
         assertEquals(SettingsRoute.Detail(SettingsKind.NOTIFICATIONS), holder.state.route)
         coordinator.onAction(SettingsAction.OpenNotificationSettings, content)
+        coordinator.onAction(SettingsAction.OpenOverlaySettings, content)
         coordinator.onAction(SettingsAction.Back, content)
         assertEquals(SettingsRoute.List, holder.state.route)
 
@@ -27,19 +31,17 @@ class SettingsCoordinatorTest {
         coordinator.onAction(SettingsAction.CheckAppUpdate, content)
         coordinator.onAction(SettingsAction.OpenAppSystemSettings, content)
         coordinator.onAction(SettingsAction.Back, content)
-        coordinator.onAction(SettingsAction.Select(SettingsKind.PREFERENCES), content)
-        coordinator.onAction(SettingsAction.OpenOverlaySettings, content)
 
         assertEquals(
             listOf(
                 SettingsEffect.OpenNotificationSettings,
+                SettingsEffect.OpenOverlaySettings,
                 SettingsEffect.CallerIdPhoneChanged(" 123 "),
                 SettingsEffect.EnableCallerId,
                 SettingsEffect.TestCallerId("123"),
                 SettingsEffect.ShowCallerIdPreview,
                 SettingsEffect.CheckAppUpdate,
                 SettingsEffect.OpenAppSystemSettings,
-                SettingsEffect.OpenOverlaySettings,
             ),
             effects,
         )
@@ -105,6 +107,60 @@ class SettingsCoordinatorTest {
 
         val disconnect = effects.single() as SettingsEffect.Disconnect
         assertEquals(SettingsDisconnectRequest(1L, 7L), disconnect.request)
+    }
+
+    @Test
+    fun `rename stays on the connected phone and accepts only the matching save`() {
+        val holder = SettingsStateHolder()
+        val effects = mutableListOf<SettingsEffect>()
+        val coordinator = SettingsCoordinator(holder, effects::add)
+        val content = content()
+        coordinator.replaceSession(7L)
+
+        coordinator.onAction(SettingsAction.RenameRequested, content)
+        assertNull(holder.state.deviceNameDraft)
+        coordinator.onAction(SettingsAction.Select(SettingsKind.SECURITY), content)
+        coordinator.onAction(SettingsAction.RenameRequested, content)
+        assertEquals(content.deviceName, holder.state.deviceNameDraft)
+        coordinator.onAction(SettingsAction.RenameSaved, content)
+        coordinator.onAction(SettingsAction.DeviceNameChanged("Test\nDevice"), content)
+        coordinator.onAction(SettingsAction.RenameSaved, content)
+        coordinator.onAction(SettingsAction.DeviceNameChanged("   "), content)
+        coordinator.onAction(SettingsAction.RenameSaved, content)
+        coordinator.onAction(SettingsAction.DeviceNameChanged("😀".repeat(81)), content)
+        coordinator.onAction(SettingsAction.RenameSaved, content)
+        assertEquals(emptyList<SettingsEffect>(), effects)
+
+        val longName = "ą".repeat(80)
+        coordinator.onAction(SettingsAction.DeviceNameChanged("  $longName"), content)
+        assertEquals("  $longName", holder.state.deviceNameDraft)
+        assertNull(settingsDeviceNameError(holder.state.deviceNameDraft.orEmpty()))
+
+        coordinator.onAction(SettingsAction.DeviceNameChanged("  Magazyn 📦  "), content)
+        coordinator.onAction(SettingsAction.RenameSaved, content)
+        coordinator.onAction(SettingsAction.RenameSaved, content)
+        coordinator.onAction(SettingsAction.Back, content)
+        assertEquals(SettingsRoute.Detail(SettingsKind.SECURITY), holder.state.route)
+        coordinator.onAction(SettingsAction.DisconnectRequested, content)
+        assertFalse(holder.state.disconnectConfirmationVisible)
+        val first = effects.single() as SettingsEffect.Rename
+        assertEquals("Magazyn 📦", first.name)
+        assertTrue(coordinator.finishRename(first.request, success = false))
+        assertTrue(holder.state.renameFailed)
+        assertEquals("  Magazyn 📦  ", holder.state.deviceNameDraft)
+
+        coordinator.onAction(SettingsAction.RenameSaved, content)
+        val second = effects.last() as SettingsEffect.Rename
+        assertFalse(coordinator.finishRename(first.request, success = true))
+        assertTrue(coordinator.finishRename(second.request, success = true))
+        assertNull(holder.state.deviceNameDraft)
+
+        coordinator.onAction(SettingsAction.RenameRequested, content)
+        coordinator.onAction(SettingsAction.DeviceNameChanged("Pakowanie"), content)
+        coordinator.onAction(SettingsAction.RenameSaved, content)
+        val third = effects.last() as SettingsEffect.Rename
+        coordinator.replaceSession(8L)
+        assertFalse(coordinator.finishRename(third.request, success = true))
     }
 
     private fun content() = buildSettingsContent(

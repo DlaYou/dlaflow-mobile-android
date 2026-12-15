@@ -84,7 +84,7 @@ class OrdersFeatureScreenTest {
         composeRule.onAllNodesWithText("Brak dostępu")[0].assertIsDisplayed()
         composeRule.onNodeWithText("lead-content").assertDoesNotExist()
         composeRule.onNodeWithText("Spróbuj ponownie").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Otwórz kosz zamówień").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Więcej opcji zamówień").assertDoesNotExist()
     }
 
     @Test
@@ -114,7 +114,7 @@ class OrdersFeatureScreenTest {
         assertTextHasNoVisualOverflow("Kosz")
         composeRule.onNodeWithText("Kosz jest pusty").assertIsDisplayed()
         composeRule.onNodeWithTag("orders_categories").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Otwórz kosz zamówień").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Więcej opcji zamówień").assertDoesNotExist()
         assertHeaderAction("Odśwież")
         assertHeaderAction("Wróć do zamówień").performClick()
         composeRule.runOnIdle { assertEquals(listOf(OrdersAction.FilterChanged(OrdersFilter.ALL)), actions) }
@@ -130,7 +130,7 @@ class OrdersFeatureScreenTest {
             screenWidthDp = 412,
         )
 
-        composeRule.onNodeWithText("Szczegóły zamówienia").assertIsDisplayed()
+        composeRule.onNodeWithText("#ORD-1001").assertIsDisplayed()
         composeRule.onNodeWithText("Przenieś do kosza").assertDoesNotExist()
         composeRule.onNodeWithText("Przywróć zamówienie").assertDoesNotExist()
         composeRule.runOnIdle { assertTrue(actions.isEmpty()) }
@@ -166,7 +166,8 @@ class OrdersFeatureScreenTest {
         composeRule.onNodeWithText("Zamówienia").assertIsDisplayed()
         assertTextHasNoVisualOverflow("Zamówienia")
         assertHeaderAction("Odśwież").performClick()
-        assertHeaderAction("Otwórz kosz zamówień").performClick()
+        assertHeaderAction("Więcej opcji zamówień").performClick()
+        composeRule.onNodeWithText("Kosz").assertIsDisplayed().performClick()
         composeRule.onNodeWithContentDescription("Wróć do zamówień").assertDoesNotExist()
 
         val viewport = composeRule.onNodeWithTag("orders_test_viewport").getUnclippedBoundsInRoot()
@@ -208,7 +209,7 @@ class OrdersFeatureScreenTest {
         assertEquals(412f, (viewport.right - viewport.left).value, 1f)
         composeRule.onAllNodes(categoryChipMatcher).assertCountEquals(4)
         assertSingleCategoryRow(categoryLabels.map { assertCategoryChip(it) })
-        composeRule.onNodeWithContentDescription("Otwórz kosz zamówień").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Więcej opcji zamówień").assertDoesNotExist()
         filterNode("Nowe").performClick()
 
         composeRule.runOnIdle {
@@ -612,7 +613,7 @@ class OrdersFeatureScreenTest {
         productCard.assert(!hasText("Opłacone", substring = true))
 
         composeRule.onNodeWithText("W realizacji", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Status: Opłacone").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Płatność: Opłacone").assertIsDisplayed()
         composeRule.onNodeWithText("Paczkomat", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Numer przesyłki", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(trackingNumber, substring = true).performScrollTo().assertIsDisplayed()

@@ -103,6 +103,7 @@ import pl.dlaflow.mobile.feature.notifications.NotificationsEffect
 import pl.dlaflow.mobile.feature.notifications.NotificationsStateHolder
 import pl.dlaflow.mobile.feature.notifications.canonicalContentOrNull
 import pl.dlaflow.mobile.feature.notifications.notificationEffectFor
+import pl.dlaflow.mobile.core.state.DlaFlowUiState
 import pl.dlaflow.mobile.feature.messages.MessagesAction
 import pl.dlaflow.mobile.feature.messages.MessagesCoordinator
 import pl.dlaflow.mobile.feature.messages.MessagesOperation
@@ -151,7 +152,7 @@ class MainActivity : ComponentActivity() {
             dispatchHandler.postDelayed(this, dispatchPollIntervalMs)
         }
     }
-    private val savedSessionRetryRunnable = Runnable { verifySavedSession(showInitialTransition = false) }
+    private val savedSessionRetryRunnable = Runnable { verifySavedSession() }
     private lateinit var sessionStore: MobileSessionStore
     private val settingsStateHolder = SettingsStateHolder()
     private val settingsCoordinator by lazy {
@@ -246,6 +247,7 @@ class MainActivity : ComponentActivity() {
             postToMain = { action -> runOnUiThread(action) },
             onUnauthorized = ::handleMessagesUnauthorized,
             onStateChanged = { render() },
+            isVisible = { appInForeground && selectedTab == MobileAssistantTab.MESSAGES && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE && sessionUiState == MobileSessionUiState.CONNECTED },
         )
     }
     private val pairingCoordinator by lazy {
@@ -256,7 +258,7 @@ class MainActivity : ComponentActivity() {
             },
             executor = executor,
             postToMain = { action -> runOnUiThread(action) },
-            onStarted = { showSessionTransition(activeStepIndex = 0, progress = 18) },
+            onStarted = { sessionTransitionOverlay?.show(SessionTransitionStage.CHECKING_CONNECTION) },
             onSuccess = ::handlePairingSuccess,
             onFailure = { hideSessionTransition() },
         )
@@ -268,7 +270,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var statusView: TextView
     private lateinit var callerIdTestPhoneInput: EditText
     private var sessionTransitionOverlay: DlaFlowSessionTransitionOverlay? = null
-    private var sessionTransitionStartedAt: Long = 0L
     private var callerIdPreview by mutableStateOf<MobileCallerIdLookup?>(null)
     private var focusedPhotoTaskId: String? = null
     private var focusedPhotoTaskView: View? = null
@@ -327,6 +328,7 @@ class MainActivity : ComponentActivity() {
     private var appInForeground = false
     private var startupHasSavedSession = false
     private var savedSessionVerificationInFlight = false
+    private var settingsAvatarRefreshToken: String? = null
     private var savedSessionRetryAttempt = 0
     private var sessionUiState by mutableStateOf(MobileSessionUiState.PAIRING)
     private var session by mutableStateOf<MobileSession?>(null)
@@ -339,7 +341,7 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         showSessionTransitionShell()
-        showSessionTransition(activeStepIndex = 0, progress = 18, animateIn = false)
+        sessionTransitionOverlay?.show(SessionTransitionStage.STARTING, animateIn = false)
         releaseSystemSplash()
         dispatchHandler.postDelayed(::releaseSystemSplash, systemSplashFallbackDelayMs)
         screenView.doOnPreDraw {
@@ -367,8 +369,10 @@ class MainActivity : ComponentActivity() {
         if (consumeSmokePairingIntent()) {
             return
         } else if (startupHasSavedSession) {
-            verifySavedSession(showInitialTransition = false)
+            sessionTransitionOverlay?.advance(SessionTransitionStage.CHECKING_CONNECTION)
+            verifySavedSession()
         } else {
+            sessionTransitionOverlay?.advance(SessionTransitionStage.PREPARING_SCREEN)
             setStatus("Przygotowujemy aplikację...")
             completeSessionTransition { setStatus("") }
         }
@@ -585,6 +589,7 @@ class MainActivity : ComponentActivity() {
         SettingsInput(
             displayName = dashboardStateHolder.state.contentOrNull()?.userName.orEmpty(),
             userEmail = session?.userEmail.orEmpty(),
+            avatarUrl = session?.avatarUrl.orEmpty(),
             tenantName = dashboardStateHolder.state.contentOrNull()?.tenantName ?: session?.tenantName.orEmpty(),
             deviceName = session?.deviceName.orEmpty(),
             phoneStatusMessage = statusMessage,
@@ -644,6 +649,7 @@ class MainActivity : ComponentActivity() {
                 notificationPreferences = notificationPreferences.withEnabled(category, effect.enabled)
                 sessionStore.saveNotificationPreferences(notificationPreferences)
             }
+            is SettingsEffect.Rename -> renameConnectedPhone(effect)
             is SettingsEffect.Disconnect -> disconnectLocalPhone(effect.request)
         }
     }
@@ -722,8 +728,12 @@ class MainActivity : ComponentActivity() {
                     onDashboardAction = ::handleDashboardAction,
                     onRefreshCurrentTab = ::refreshCurrentTab,
                     onSelectTab = {
+                        val openingSettings = it == MobileAssistantTab.MORE && selectedTab != it
                         mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
                         selectedTab = it
+                        if (openingSettings) {
+                            session?.let(::refreshSettingsAvatar)
+                        }
                         if (it == MobileAssistantTab.ORDERS) {
                             ensureOrdersLoaded(showFeedback = false, refreshExisting = false)
                         }
@@ -960,7 +970,7 @@ class MainActivity : ComponentActivity() {
         root.addView(card)
     }
 
-    private fun verifySavedSession(showInitialTransition: Boolean = true) {
+    private fun verifySavedSession() {
         val savedSession = session ?: sessionStore.readSavedSessionOrNull() ?: return
         val token = savedSession.token.trim()
         val baseUrl = sessionStore.readBaseUrl()
@@ -973,9 +983,6 @@ class MainActivity : ComponentActivity() {
         session = savedSession
         sessionUiState = MobileSessionUiState.CHECKING
         render()
-        if (showInitialTransition) {
-            showSessionTransition(activeStepIndex = 0, progress = 18)
-        }
         setStatus("Sprawdzam zapisane połączenie...")
         executor.execute {
             runCatching {
@@ -1030,7 +1037,7 @@ class MainActivity : ComponentActivity() {
         savedSessionRetryAttempt = 0
         sessionUiState = MobileSessionUiState.CHECKING
         render()
-        verifySavedSession(showInitialTransition = false)
+        verifySavedSession()
     }
 
     private fun scheduleSavedSessionRetry() {
@@ -1056,6 +1063,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun finishSavedSessionVerification(verifiedSession: MobileSession) {
+        sessionTransitionOverlay?.advance(SessionTransitionStage.PREPARING_SCREEN)
         savedSessionVerificationInFlight = false
         savedSessionRetryAttempt = 0
         dispatchHandler.removeCallbacks(savedSessionRetryRunnable)
@@ -1077,9 +1085,6 @@ class MainActivity : ComponentActivity() {
         scannerCoordinator.resumePendingLaunch(verifiedSession.token)
         syncPushInstallation(verifiedSession)
         render()
-        if (!contentReadyForDisplay) {
-            showSessionTransition(activeStepIndex = 2, progress = 78)
-        }
         setStatus("Telefon jest połączony.")
         completeSessionTransition {
             requestNotificationPermissionIfNeeded()
@@ -1117,10 +1122,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handlePairingSuccess(baseUrl: String, nextSession: MobileSession) {
+        sessionTransitionOverlay?.advance(SessionTransitionStage.PREPARING_SCREEN)
         sessionStore.saveSession(baseUrl, nextSession)
         notificationPreferences = sessionStore.readNotificationPreferences()
         replaceSettingsSession()
-        updateSessionTransition(activeStepIndex = 1, progress = 46)
         dashboardCoordinator.reset()
         ordersCoordinator.reset()
         scannerCoordinator.reset()
@@ -1139,7 +1144,6 @@ class MainActivity : ComponentActivity() {
         syncPushInstallation(nextSession)
         pairingStateHolder.reset()
         render()
-        showSessionTransition(activeStepIndex = 2, progress = 78)
         setStatus("Telefon połączony z panelem.")
         completeSessionTransition {
             requestNotificationPermissionIfNeeded()
@@ -1282,8 +1286,8 @@ class MainActivity : ComponentActivity() {
             mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> {
                 notificationsCoordinator.refresh(currentSession.token)
             }
-            selectedTab == MobileAssistantTab.DASHBOARD ||
-                selectedTab == MobileAssistantTab.MORE -> {
+            selectedTab == MobileAssistantTab.MORE -> refreshSettingsAvatar(currentSession)
+            selectedTab == MobileAssistantTab.DASHBOARD -> {
                 dashboardCoordinator.refresh(currentSession.token, showFeedback = true)
                 photoTasksCoordinator.refresh(currentSession.token)
             }
@@ -1300,6 +1304,22 @@ class MainActivity : ComponentActivity() {
             selectedTab == MobileAssistantTab.PRODUCTS -> {
                 productsCoordinator.handleAction(currentSession.token, ProductsAction.Refresh, showFeedback = true)
                 photoTasksCoordinator.refresh(currentSession.token)
+            }
+        }
+    }
+
+    private fun refreshSettingsAvatar(activeSession: MobileSession) {
+        val token = activeSession.token
+        if (settingsAvatarRefreshToken == token) return
+        settingsAvatarRefreshToken = token
+        val api = mobileApiClientForSession(sessionStore)
+        executor.execute {
+            val verified = runCatching { api.verifySession(token) }.getOrNull()
+            runOnUiThread {
+                if (settingsAvatarRefreshToken == token) settingsAvatarRefreshToken = null
+                if (verified != null && isCurrentSessionToken(token) && isStoredSessionToken(token)) {
+                    session = session?.copy(avatarUrl = verified.avatarUrl)
+                }
             }
         }
     }
@@ -1403,14 +1423,14 @@ class MainActivity : ComponentActivity() {
         if (state.activeListRequestId != null) return
         if (state.route is MessagesRoute.Detail) {
             if (state.activeDetailRequestId == null && state.detailContentOrNull() != null && refreshExisting) {
-                messagesCoordinator.refreshThread(currentSession.token, allowUnauthorizedRetry = false)
+                messagesCoordinator.syncVisible(currentSession.token)
             }
             return
         }
-        if (state.listContentOrNull() == null || !refreshExisting) {
+        if (state.listContentOrNull() == null && state.listState != DlaFlowUiState.Empty) {
             messagesCoordinator.open(currentSession.token, state.query)
-        } else {
-            messagesCoordinator.refresh(currentSession.token)
+        } else if (refreshExisting) {
+            messagesCoordinator.syncVisible(currentSession.token)
         }
     }
 
@@ -1442,6 +1462,7 @@ class MainActivity : ComponentActivity() {
             MessagesAction.LoadMoreDetail -> messagesCoordinator.loadMoreDetail(currentSession.token)
             is MessagesAction.OpenThread -> messagesCoordinator.openThread(currentSession.token, action.threadId)
             MessagesAction.CloseDetail -> messagesCoordinator.closeDetail()
+            MessagesAction.SyncVisible -> if (appInForeground && selectedTab == MobileAssistantTab.MESSAGES && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) messagesCoordinator.syncVisible(currentSession.token)
             MessagesAction.MarkThreadRead -> messagesCoordinator.markThreadRead(currentSession.token)
             MessagesAction.RefreshThread -> messagesCoordinator.refreshThread(currentSession.token)
             is MessagesAction.SendReply -> messagesCoordinator.reply(currentSession.token, messagesStateHolder.state.detailContentOrNull()?.id.orEmpty(), action.body, action.requestId)
@@ -2480,7 +2501,11 @@ class MainActivity : ComponentActivity() {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
         }
 
-        startActivity(intent)
+        openResolvedSystemSettings(
+            intent,
+            getString(R.string.settings_host_notification_settings_open_failed),
+            allowApplicationFallback = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
+        )
     }
 
     private fun requestOverlayPermission() {
@@ -2946,6 +2971,30 @@ class MainActivity : ComponentActivity() {
         setStatus(message)
     }
 
+    private fun renameConnectedPhone(effect: SettingsEffect.Rename) {
+        val activeSession = session
+        if (activeSession == null) {
+            settingsCoordinator.finishRename(effect.request, success = false)
+            return
+        }
+        val baseUrl = sessionStore.readBaseUrl()
+        val api = mobileApiClientForBaseUrl(baseUrl, sessionStore)
+        executor.execute {
+            val result = runCatching { api.renameCurrentDevice(activeSession.token, effect.name) }
+            runOnUiThread {
+                if (!isCurrentSessionToken(activeSession.token)) return@runOnUiThread
+                val name = result.getOrNull()
+                if (!settingsCoordinator.finishRename(effect.request, success = name != null)) return@runOnUiThread
+                if (name != null && sessionStore.saveDeviceNameForSession(baseUrl, activeSession, name)) {
+                    session = session?.copy(deviceName = name)
+                }
+                result.exceptionOrNull()?.let { error ->
+                    handleMobileApiFailure(error, getString(R.string.settings_device_rename_failed), showNonAuthStatus = false)
+                }
+            }
+        }
+    }
+
     private fun disconnectLocalPhone(request: SettingsDisconnectRequest? = null) {
         val currentSession = session
 
@@ -3030,18 +3079,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showSessionTransition(activeStepIndex: Int, progress: Int, animateIn: Boolean = true) {
-        sessionTransitionStartedAt = System.currentTimeMillis()
-        sessionTransitionOverlay?.show(
-            title = "Logowanie",
-            description = "Przygotowujemy bezpieczną sesję i wczytujemy zadania.",
-            activeStepIndex = activeStepIndex,
-            progress = progress,
-            steps = sessionTransitionSteps,
-            animateIn = animateIn,
-        )
-    }
-
     private fun openOrdersDestination(destination: MobileKpiDestination) {
         if (destination == MobileKpiDestination.MESSAGES) {
             mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
@@ -3061,24 +3098,25 @@ class MainActivity : ComponentActivity() {
         keepSystemSplashVisible = false
     }
 
-    private fun updateSessionTransition(activeStepIndex: Int, progress: Int) {
-        sessionTransitionOverlay?.update(activeStepIndex = activeStepIndex, progress = progress, steps = sessionTransitionSteps)
-    }
-
     private fun completeSessionTransition(onHidden: (() -> Unit)? = null) {
-        sessionTransitionOverlay?.update(activeStepIndex = 3, progress = 100, steps = sessionTransitionSteps)
-        val elapsedMs = System.currentTimeMillis() - sessionTransitionStartedAt
-        val delayMs = (sessionTransitionMinimumVisibleMs - elapsedMs).coerceAtLeast(360L)
-        dispatchHandler.postDelayed({ revealContent() }, delayMs)
-        sessionTransitionOverlay?.finishAndHide(delayMs = delayMs)
-        if (onHidden != null) {
-            dispatchHandler.postDelayed(onHidden, delayMs + 320L)
+        val overlay = sessionTransitionOverlay
+        if (overlay == null || overlay.visibility != View.VISIBLE) {
+            revealContent()
+            onHidden?.invoke()
+            return
         }
+
+        screenView.doOnPreDraw {
+            overlay.advance(SessionTransitionStage.READY)
+            revealContent()
+            overlay.finishAndHide(onHidden)
+        }
+        screenView.invalidate()
     }
 
     private fun hideSessionTransition() {
         revealContent()
-        sessionTransitionOverlay?.finishAndHide(delayMs = 0)
+        sessionTransitionOverlay?.finishAndHide()
     }
 
     private fun revealContent() {
@@ -3359,10 +3397,8 @@ class MainActivity : ComponentActivity() {
         private const val extraSmokePairingCode = "pl.dlaflow.mobile.SMOKE_PAIRING_CODE"
         private const val extraSmokePairingDeviceName = "pl.dlaflow.mobile.SMOKE_PAIRING_DEVICE_NAME"
         private const val systemSplashFallbackDelayMs = 1_200L
-        private const val sessionTransitionMinimumVisibleMs = 950L
         private const val photoResultRequestCodeMin = 4_200
         private const val photoResultRequestCodeMax = 65_000
-        private val sessionTransitionSteps = listOf("Telefon", "Sesja", "Zadania", "Start")
     }
 }
 

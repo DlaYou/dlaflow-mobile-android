@@ -8,18 +8,21 @@ import org.junit.Test
 
 class SettingsMapperTest {
     @Test
-    fun `content keeps canonical menu order and dynamic summaries`() {
+    fun `menu shows phone controls with live status summaries`() {
         val content = buildSettingsContent(
             input().copy(
-                canAutoOpenTasks = false,
+                notificationAllowed = false,
                 update = SettingsUpdateInfo("Wydanie", "0.5.0", 12_345L),
             ),
         )
 
-        assertEquals(SettingsKind.entries, content.items.map(SettingsMenuItem::kind))
+        assertEquals(listOf(SettingsKind.NOTIFICATIONS, SettingsKind.CALLER_ID, SettingsKind.APP), content.items.map(SettingsMenuItem::kind))
+        assertEquals("Wymagają zgody Androida", content.items.first { it.kind == SettingsKind.NOTIFICATIONS }.subtitle)
         assertEquals("Aktualizacja dostępna", content.items.first { it.kind == SettingsKind.APP }.subtitle)
-        assertEquals("Przez powiadomienie", content.items.first { it.kind == SettingsKind.PREFERENCES }.subtitle)
         assertEquals("Włączone", content.items.first { it.kind == SettingsKind.CALLER_ID }.subtitle)
+
+        val unsupported = buildSettingsContent(input().copy(callerIdAvailable = false, callerIdOperational = false))
+        assertEquals(listOf(SettingsKind.NOTIFICATIONS, SettingsKind.APP), unsupported.items.map(SettingsMenuItem::kind))
     }
 
     @Test
@@ -27,17 +30,10 @@ class SettingsMapperTest {
         val content = buildSettingsContent(
             input().copy(displayName = "", userEmail = "operator@example.test", tenantName = "", deviceName = ""),
         )
-        val account = content.detail(SettingsKind.ACCOUNT)
-
-        assertEquals(
-            listOf(
-                SettingsDetailRow("Operator", "operator"),
-                SettingsDetailRow("E-mail", "operator@example.test"),
-                SettingsDetailRow("Firma", "DlaFlow"),
-                SettingsDetailRow("Telefon", "Telefon DlaFlow"),
-            ),
-            account.rows,
-        )
+        assertEquals("operator", content.displayName)
+        assertEquals("operator@example.test", content.userEmail)
+        assertEquals("DlaFlow", content.tenantName)
+        assertEquals("Telefon DlaFlow", content.deviceName)
     }
 
     @Test
@@ -73,7 +69,8 @@ class SettingsMapperTest {
         )
 
         assertEquals("Wymagają zgody Androida", content.detail(SettingsKind.NOTIFICATIONS).rows.first().value)
-        assertEquals("Włącz auto-otwieranie", content.detail(SettingsKind.PREFERENCES).primaryActionLabel)
+        assertEquals("Włącz auto-otwieranie", content.detail(SettingsKind.NOTIFICATIONS).secondaryActionLabel)
+        assertEquals(null, buildSettingsContent(input()).detail(SettingsKind.NOTIFICATIONS).secondaryActionLabel)
         assertTrue(content.updateChecking)
         assertTrue(content.updateDownloading)
         assertEquals(47, content.updateDownloadProgress)

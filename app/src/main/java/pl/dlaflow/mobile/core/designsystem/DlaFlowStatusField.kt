@@ -1,7 +1,6 @@
 package pl.dlaflow.mobile.core.designsystem
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,19 +42,18 @@ internal fun DlaFlowStatusField(
     val shape = RoundedCornerShape(DlaFlowDimensions.controlRadius)
     Column(
         modifier = modifier
-            .heightIn(min = if (compact) 50.dp else 58.dp)
+            .heightIn(min = if (compact) 54.dp else 60.dp)
             .clip(shape)
-            .background(colors.surfaceSubtle)
-            .border(DlaFlowDimensions.borderWidth, toneColor.copy(alpha = 0.24f), shape)
+            .background(toneColor.copy(alpha = if (colors.dark) 0.15f else 0.08f))
             .semantics(mergeDescendants = true) { contentDescription = "$label, $value" }
-            .padding(horizontal = 10.dp, vertical = if (compact) 6.dp else 8.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp),
+            .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
             text = label,
             color = colors.textMuted,
             fontFamily = DlaFlowInter,
-            fontSize = 9.5.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.sp,
             maxLines = 1,
@@ -65,10 +63,10 @@ internal fun DlaFlowStatusField(
             modifier = Modifier.fillMaxWidth(),
             color = toneColor,
             fontFamily = DlaFlowInter,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 0.sp,
-            lineHeight = 14.sp,
+            lineHeight = 16.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

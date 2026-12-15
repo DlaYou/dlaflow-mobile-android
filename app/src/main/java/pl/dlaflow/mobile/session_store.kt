@@ -112,6 +112,17 @@ class MobileSessionStore(context: Context) {
         }
     }
 
+    internal fun saveDeviceNameForSession(baseUrl: String, session: MobileSession, name: String): Boolean =
+        AppNotificationSessionSynchronization.instance.withLock {
+            val expected = NotificationSessionKey.create(baseUrl, session.deviceId, session.token)
+            val current = NotificationSessionKey.create(readBaseUrl(), readDeviceId(), readToken())
+            if (expected == null || notificationSessionChanged(current, expected)) {
+                return@withLock false
+            }
+            preferences.edit().putString("device_name", name).apply()
+            true
+        }
+
     fun readUpdateDismissalState(): MobileAppUpdateDismissalState {
         return MobileAppUpdateDismissalState(
             versionCode = preferences.getInt("app_update_dismissed_version_code", 0),

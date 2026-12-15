@@ -1,8 +1,10 @@
 package pl.dlaflow.mobile.feature.messages
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -31,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -126,6 +130,50 @@ class MessagesFeatureScreenTest {
             state.value = state.value.copy(isRefreshing = true)
         }
         composeRule.onNodeWithContentDescription("Odśwież wiadomości").assertIsNotEnabled()
+    }
+
+    @Test
+    fun conversationStateUpdatePreservesReplyDraftAndScrollPosition() {
+        val thread = detail().copy(messages = (1..20).map { index ->
+            MessageBubble("m$index", "Anna", MessageDirection.INBOUND, "Archiwalna wiadomość $index", "2026-08-24T10:00:00Z", "read", emptyList())
+        })
+        val state = mutableStateOf(MessagesUiState(
+            route = MessagesRoute.Detail(thread.id),
+            detailState = DlaFlowUiState.Content(thread),
+        ))
+        lateinit var scrollState: ScrollState
+        composeRule.setContent {
+            DlaFlowTheme(dark = true) { colors ->
+                scrollState = rememberScrollState()
+                Column(Modifier.width(360.dp).height(520.dp).background(colors.appBg)) {
+                    Column(Modifier.weight(1f).verticalScroll(scrollState).testTag("messages_test_scroll")) {
+                        MessagesFeatureScreen(
+                            colors = colors,
+                            state = state.value,
+                            thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> null },
+                            onAction = {},
+                        )
+                    }
+                    MessageReplyComposer(colors = colors, state = state.value, onAction = {})
+                }
+            }
+        }
+
+        val draft = "Sprawdzę termin wysyłki i wrócę z odpowiedzią."
+        composeRule.onNodeWithContentDescription("Treść odpowiedzi do klienta").performTextInput(draft)
+        composeRule.onNodeWithText("Archiwalna wiadomość 12").performScrollTo().assertIsDisplayed()
+        var previousScroll = 0
+        composeRule.runOnIdle {
+            previousScroll = scrollState.value
+            assertTrue(previousScroll > 0)
+            state.value = state.value.copy(detailState = DlaFlowUiState.Content(thread.copy(
+                readAt = "2026-08-24T10:05:00Z",
+                messages = thread.messages + MessageBubble("new", "Anna", MessageDirection.INBOUND, "Nowa wiadomość", "2026-08-24T10:05:00Z", "read", emptyList()),
+            )))
+        }
+
+        composeRule.onNodeWithText(draft).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(previousScroll, scrollState.value) }
     }
 
     @Test
