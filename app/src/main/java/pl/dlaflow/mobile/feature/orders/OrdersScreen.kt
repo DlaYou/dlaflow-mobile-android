@@ -1,15 +1,22 @@
 package pl.dlaflow.mobile.feature.orders
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,12 +25,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -37,14 +47,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,9 +71,9 @@ import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
-import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
+import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStateCard
@@ -119,13 +129,10 @@ internal fun OrdersFeatureScreen(
                     onClick = { onAction(OrdersAction.FilterChanged(OrdersFilter.ALL)) },
                 )
             }
-            Text(
-                text = stringResource(if (isTrash) R.string.orders_filter_trash else R.string.orders_title),
-                color = colors.textStrong,
-                fontSize = 20.sp,
-                fontFamily = DlaFlowInter,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f).semantics { heading() },
+            DlaFlowScreenHeader(
+                colors = colors,
+                title = stringResource(if (isTrash) R.string.orders_filter_trash else R.string.orders_title),
+                modifier = Modifier.weight(1f),
             )
             DlaFlowHeaderIconButton(
                 colors = colors,
@@ -404,15 +411,92 @@ private fun OrdersListCard(
             OrdersProductStrip(colors, order, thumbnailLoader)
             Spacer(Modifier.height(10.dp))
             OrderStatusFields(colors, order)
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(6.dp))
             OrderTimingLine(colors, order)
-            val related = ordersBadgeSummary(order)
-            if (related.isNotEmpty()) {
+            if (order.shippingMethod.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                HorizontalDivider(color = colors.borderSubtle)
-                Text(related, color = colors.textMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+                OrdersDeliveryMethod(colors, order.shippingMethod)
+            }
+            OrdersRelatedCounts(
+                colors = colors,
+                messages = order.badges.messages,
+                shipments = order.badges.shipments,
+                documents = order.badges.documents,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OrdersDeliveryMethod(colors: DlaFlowComposeColors, method: String) {
+    val shape = RoundedCornerShape(10.dp)
+    val logo = ordersCarrierLogoResource(method, colors.dark)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceSubtle)
+            .border(1.dp, colors.borderSubtle, shape)
+            .padding(horizontal = 9.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp, 32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.surfaceSubtle),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (logo != null) {
+                Image(
+                    painter = painterResource(logo),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.LocalShipping,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = stringResource(R.string.orders_label_carrier),
+                color = colors.textMuted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 12.sp,
+            )
+            Text(
+                text = method,
+                color = colors.textStrong,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+internal fun ordersCarrierLogoResource(method: String, dark: Boolean): Int? {
+    val normalized = method.lowercase(Locale.ROOT)
+    return when {
+        "inpost" in normalized || "paczkomat" in normalized -> {
+            if (dark) R.drawable.inpost_logo_dark else R.drawable.inpost_logo
+        }
+        "dpd" in normalized -> {
+            if (dark) R.drawable.dpd_logo_dark else R.drawable.dpd_logo
+        }
+        "dhl" in normalized -> R.drawable.dhl_logo
+        "orlen" in normalized -> R.drawable.orlen_logo
+        else -> null
     }
 }
 
@@ -613,12 +697,57 @@ internal fun ordersFulfillmentStatusColor(colors: DlaFlowComposeColors, order: O
     dlaFlowHexColor(order.statusColor) ?: ordersToneColor(colors, order.statusTone)
 
 @Composable
-private fun ordersBadgeSummary(order: OrdersListItem): String = buildList {
-    if (order.shippingMethod.isNotBlank()) add(order.shippingMethod)
-    if (order.badges.messages > 0) add(stringResource(R.string.orders_value_messages_short, order.badges.messages))
-    if (order.badges.shipments > 0) add(stringResource(R.string.orders_value_shipments_short, order.badges.shipments))
-    if (order.badges.documents > 0) add(stringResource(R.string.orders_value_documents_short, order.badges.documents))
-}.joinToString(" · ")
+internal fun OrdersRelatedCounts(
+    colors: DlaFlowComposeColors,
+    messages: Int,
+    shipments: Int,
+    documents: Int,
+) {
+    if (messages <= 0 && shipments <= 0 && documents <= 0) return
+
+    Spacer(Modifier.height(8.dp))
+    HorizontalDivider(color = colors.borderSubtle)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (messages > 0) {
+            OrdersRelatedCount(
+                colors, Icons.Rounded.ChatBubbleOutline,
+                stringResource(R.string.orders_value_message_count, messages),
+            )
+        }
+        if (shipments > 0) {
+            OrdersRelatedCount(
+                colors, Icons.Rounded.LocalShipping,
+                stringResource(R.string.orders_value_shipment_count, shipments),
+            )
+        }
+        if (documents > 0) {
+            OrdersRelatedCount(
+                colors, Icons.Rounded.Description,
+                stringResource(R.string.orders_value_document_count, documents),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OrdersRelatedCount(colors: DlaFlowComposeColors, icon: ImageVector, label: String) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier = Modifier
+            .background(colors.surfaceSubtle, shape)
+            .border(1.dp, colors.borderSubtle, shape)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
+        Text(label, color = colors.textStrong, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
 
 internal fun formatOrdersMoney(value: Double, currency: String = "PLN"): String =
     NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pl-PL")).apply {
@@ -657,7 +786,7 @@ internal fun ordersDeadlinePresentation(
         .atZone(zone)
         .format(DateTimeFormatter.ofPattern("dd.MM, HH:mm", Locale("pl", "PL")))
     return when {
-        remainingMinutes < 0 -> OrdersDeadlinePresentation(OrdersDeadlineKind.OVERDUE, null, exact)
+        deadline.isBefore(now) -> OrdersDeadlinePresentation(OrdersDeadlineKind.OVERDUE, null, exact)
         remainingMinutes < 60 -> OrdersDeadlinePresentation(OrdersDeadlineKind.MINUTES, remainingMinutes, exact)
         remainingMinutes < 24 * 60 -> OrdersDeadlinePresentation(OrdersDeadlineKind.HOURS, remainingMinutes / 60, exact)
         else -> OrdersDeadlinePresentation(OrdersDeadlineKind.DAYS, remainingMinutes / (24 * 60), exact)
@@ -708,7 +837,14 @@ private fun OrderTimingLine(colors: DlaFlowComposeColors, order: OrdersListItem)
         orderStatus = order.status,
     )
     val ordered: @Composable (Modifier) -> Unit = { modifier ->
-        OrderTimingEntry(colors, stringResource(R.string.orders_label_ordered_at), orderedAt, colors.textMuted, modifier)
+        DlaFlowStatusField(
+            colors = colors,
+            label = stringResource(R.string.orders_label_ordered_at),
+            value = orderedAt,
+            tone = DlaFlowStatusTone.NEUTRAL,
+            compact = true,
+            modifier = modifier,
+        )
     }
     if (shipmentTiming == null) {
         ordered(Modifier.fillMaxWidth())
@@ -719,53 +855,45 @@ private fun OrderTimingLine(colors: DlaFlowComposeColors, order: OrdersListItem)
         OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
         OrdersShipmentTimingKind.DELIVERED -> stringResource(R.string.orders_label_delivered_at)
     }
-    val shipmentTone = if (shipmentTiming.kind == OrdersShipmentTimingKind.DEADLINE) {
+    val shipmentColor = if (shipmentTiming.kind == OrdersShipmentTimingKind.DEADLINE) {
         ordersShippingDeadlineColor(colors, order.shippingDeadlineAt)
     } else {
         colors.textStrong
     }
     val shipmentValue = ordersShipmentTimingValue(shipmentTiming)
+    val shipment: @Composable (Modifier) -> Unit = { modifier ->
+        DlaFlowStatusField(
+            colors = colors,
+            label = shipmentLabel,
+            value = shipmentValue,
+            tone = DlaFlowStatusTone.NEUTRAL,
+            accentColor = shipmentColor,
+            compact = true,
+            modifier = modifier,
+        )
+    }
     if (ordersUsesStackedStatusLayout()) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ordered(Modifier.fillMaxWidth())
-            OrderTimingEntry(colors, shipmentLabel, shipmentValue, shipmentTone, Modifier.fillMaxWidth())
+            shipment(Modifier.fillMaxWidth())
         }
     } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ordered(Modifier.weight(1f))
-            OrderTimingEntry(colors, shipmentLabel, shipmentValue, shipmentTone, Modifier.weight(1f))
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ordered(Modifier.weight(1f).fillMaxHeight())
+            shipment(Modifier.weight(1f).fillMaxHeight())
         }
-    }
-}
-
-@Composable
-private fun OrderTimingEntry(
-    colors: DlaFlowComposeColors,
-    label: String,
-    value: String,
-    tone: Color,
-    modifier: Modifier,
-) {
-    Column(modifier) {
-        Text(label, color = colors.textMuted, fontSize = 10.sp)
-        Text(
-            text = value,
-            color = tone,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 16.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
 private fun ordersShippingDeadlineColor(colors: DlaFlowComposeColors, value: String): Color {
     return when (ordersDeadlinePresentation(value).kind) {
-        OrdersDeadlineKind.OVERDUE -> colors.heroNegative
+        OrdersDeadlineKind.OVERDUE -> colors.danger
         OrdersDeadlineKind.MINUTES,
         OrdersDeadlineKind.HOURS,
-        -> colors.orange
+        -> colors.warning
         OrdersDeadlineKind.UNAVAILABLE,
         OrdersDeadlineKind.DAYS,
         -> colors.textMuted

@@ -247,6 +247,8 @@ class MainActivity : ComponentActivity() {
             postToMain = { action -> runOnUiThread(action) },
             onUnauthorized = ::handleMessagesUnauthorized,
             onStateChanged = { render() },
+            scheduleReadAllPoll = { action -> dispatchHandler.postDelayed({ action() }, 1_500L) },
+            canPollReadAll = { appInForeground },
             isVisible = { appInForeground && selectedTab == MobileAssistantTab.MESSAGES && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE && sessionUiState == MobileSessionUiState.CONNECTED },
         )
     }
@@ -676,6 +678,7 @@ class MainActivity : ComponentActivity() {
                     sessionUiState = sessionUiState,
                     dashboardState = dashboardStateHolder.state,
                     photoTasks = orderedPhotoTasks(),
+                    photoTasksRefreshing = photoTasksStateHolder.state.isRefreshing,
                     scannerState = scannerStateHolder.state,
                     statusMessage = statusMessage,
                     selectedTab = selectedTab,
@@ -765,6 +768,7 @@ class MainActivity : ComponentActivity() {
                     onQuickEditVariant = { variant, field, value ->
                         session?.token?.let { token -> productsCoordinator.quickEditVariant(token, variant.productId, variant.id, field.toFeatureField(), value, true) }
                     },
+                    onOpenPhotoTasks = ::openProductPhotoTasks,
                     onCloseOverlay = { mobileOverlayScreen = MobileAssistantOverlayScreen.NONE },
                     onNotificationFilterChange = ::selectMobileNotificationFilter,
                     onMarkNotificationsRead = { markVisibleNotificationsRead() },
@@ -1242,32 +1246,8 @@ class MainActivity : ComponentActivity() {
                 refreshAppUpdate(showStatus = false)
             }
             DashboardAction.ScanPackage -> handleScannerAction(ScannerAction.RequestCapture)
-            DashboardAction.OpenProductWork -> {
-                val decision = choosePhotoTaskFocus(
-                    activeTaskIds = photoTasksStateHolder.state.orderedTasks().map { it.id },
-                    dashboardActiveTaskId = dashboardStateHolder.state.contentOrNull()?.activePhotoTask?.id,
-                )
-                photoTasksCoordinator.focus(decision.focusedTaskId)
-                focusedPhotoTaskId = decision.focusedTaskId
-                selectedTab = MobileAssistantTab.PRODUCTS
-                setStatus(decision.statusMessage)
-                if (decision.shouldRefreshTasks) {
-                    session?.token?.let { token ->
-                        dashboardCoordinator.refresh(token, showFeedback = false)
-                    }
-                    session?.token?.let(photoTasksCoordinator::refresh)
-                }
-                if (decision.focusedTaskId == null) {
-                    ensureProductsLoaded()
-                }
-            }
             DashboardAction.OpenStatistics -> {
                 mobileOverlayScreen = MobileAssistantOverlayScreen.REPORTS
-            }
-            DashboardAction.OpenProducts -> {
-                selectedTab = MobileAssistantTab.PRODUCTS
-                setStatus("")
-                ensureProductsLoaded()
             }
             DashboardAction.OpenNotifications -> openMobileNotifications()
             is DashboardAction.OpenOrdersFilter -> openOrdersDestination(action.destination)
@@ -1275,6 +1255,23 @@ class MainActivity : ComponentActivity() {
             is DashboardAction.PickPhoto -> handlePhotoTasksAction(PhotoTasksAction.RequestGallery(action.taskId))
             is DashboardAction.CompletePhotoTask -> handlePhotoTasksAction(PhotoTasksAction.Complete(action.taskId))
         }
+    }
+
+    private fun openProductPhotoTasks() {
+        val decision = choosePhotoTaskFocus(
+            activeTaskIds = photoTasksStateHolder.state.orderedTasks().map { it.id },
+            dashboardActiveTaskId = dashboardStateHolder.state.contentOrNull()?.activePhotoTask?.id,
+        )
+        photoTasksCoordinator.focus(decision.focusedTaskId)
+        focusedPhotoTaskId = decision.focusedTaskId
+        openPhotoTasks()
+    }
+
+    private fun openPhotoTasks() {
+        selectedTab = MobileAssistantTab.PRODUCTS
+        mobileOverlayScreen = MobileAssistantOverlayScreen.PHOTO_TASKS
+        ensureProductsLoaded()
+        session?.token?.let(photoTasksCoordinator::refresh)
     }
 
     private fun refreshCurrentTab() {
@@ -1285,6 +1282,9 @@ class MainActivity : ComponentActivity() {
             }
             mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> {
                 notificationsCoordinator.refresh(currentSession.token)
+            }
+            mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> {
+                if (photoTasksCoordinator.refresh(currentSession.token)) render()
             }
             selectedTab == MobileAssistantTab.MORE -> refreshSettingsAvatar(currentSession)
             selectedTab == MobileAssistantTab.DASHBOARD -> {
@@ -1463,6 +1463,7 @@ class MainActivity : ComponentActivity() {
             is MessagesAction.OpenThread -> messagesCoordinator.openThread(currentSession.token, action.threadId)
             MessagesAction.CloseDetail -> messagesCoordinator.closeDetail()
             MessagesAction.SyncVisible -> if (appInForeground && selectedTab == MobileAssistantTab.MESSAGES && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) messagesCoordinator.syncVisible(currentSession.token)
+            MessagesAction.MarkAllRead -> messagesCoordinator.markAllRead(currentSession.token)
             MessagesAction.MarkThreadRead -> messagesCoordinator.markThreadRead(currentSession.token)
             MessagesAction.RefreshThread -> messagesCoordinator.refreshThread(currentSession.token)
             is MessagesAction.SendReply -> messagesCoordinator.reply(currentSession.token, messagesStateHolder.state.detailContentOrNull()?.id.orEmpty(), action.body, action.requestId)
@@ -1567,12 +1568,12 @@ class MainActivity : ComponentActivity() {
                 handleOrdersAction(OrdersAction.FilterChanged(OrdersFilter.OVERDUE))
                 ensureOrdersLoaded()
             }
-            NotificationsEffect.OpenProducts,
-            NotificationsEffect.OpenPhotoTasks -> {
+            NotificationsEffect.OpenProducts -> {
                 mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
                 selectedTab = MobileAssistantTab.PRODUCTS
                 ensureProductsLoaded()
             }
+            NotificationsEffect.OpenPhotoTasks -> openPhotoTasks()
             NotificationsEffect.OpenMessages -> {
                 mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
                 selectedTab = MobileAssistantTab.MESSAGES
@@ -2022,10 +2023,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handleLaunchIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(DlaFlowDeepLinks.extraOpenDashboard, false) == true) {
+            mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
             selectedTab = MobileAssistantTab.DASHBOARD
             statusMessage = "Otwieram pulpit z powiadomienia."
         }
         if (intent?.getBooleanExtra(DlaFlowDeepLinks.extraOpenOrders, false) == true) {
+            mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
             selectedTab = MobileAssistantTab.ORDERS
             statusMessage = "Otwieram zamówienia z powiadomienia."
             pendingOrderNumber = intent.getStringExtra(DlaFlowDeepLinks.extraOpenOrderNumber)
@@ -2038,15 +2041,18 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(DlaFlowDeepLinks.extraOrdersFilter)
         }
         if (intent?.getBooleanExtra(DlaFlowDeepLinks.extraOpenProducts, false) == true) {
+            mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
             selectedTab = MobileAssistantTab.PRODUCTS
             statusMessage = "Otwieram produkty z powiadomienia."
         }
         if (intent?.getBooleanExtra(DlaFlowDeepLinks.extraOpenSettings, false) == true) {
+            mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
             selectedTab = MobileAssistantTab.MORE
             settingsCoordinator.onAction(SettingsAction.Select(SettingsKind.TEAM), settingsContent())
             statusMessage = "Otwieram ustawienia z powiadomienia."
         }
         if (intent?.getBooleanExtra(DlaFlowDeepLinks.extraOpenMessages, false) == true) {
+            mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
             selectedTab = MobileAssistantTab.MESSAGES
             statusMessage = "Otwieram wiadomości z powiadomienia."
             pendingMessageThreadId = intent.getStringExtra(DlaFlowDeepLinks.extraMessageThreadId)
@@ -2056,6 +2062,7 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(DlaFlowDeepLinks.extraMessageThreadId)
         }
         if (intent?.getBooleanExtra(DlaFlowDeepLinks.extraOpenAppUpdate, false) == true) {
+            mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
             selectedTab = MobileAssistantTab.MORE
             settingsStateHolder.select(SettingsKind.APP)
             statusMessage = "Sprawdzam dostępną aktualizację."
@@ -2064,8 +2071,11 @@ class MainActivity : ComponentActivity() {
         if (taskId.isNotBlank()) {
             photoTasksStateHolder.consumeExternalFocus(taskId)
             focusedPhotoTaskId = taskId
-            selectedTab = MobileAssistantTab.PRODUCTS
             statusMessage = "Otwieram zadanie zdjęciowe z panelu."
+        }
+        if (taskId.isNotBlank() || intent?.getBooleanExtra(DlaFlowDeepLinks.extraOpenPhotoTasks, false) == true) {
+            selectedTab = MobileAssistantTab.PRODUCTS
+            mobileOverlayScreen = MobileAssistantOverlayScreen.PHOTO_TASKS
         }
         val smokePackageCode = if (BuildConfig.DEBUG) {
             intent?.getStringExtra(DlaFlowDeepLinks.extraSmokePackageCode).orEmpty()
@@ -2714,7 +2724,6 @@ class MainActivity : ComponentActivity() {
                 )
             },
         )
-        selectedTab = MobileAssistantTab.PRODUCTS
         showPhotoTaskNotification(mobileTask)
         openPhotoTaskIfAllowed(mobileTask)
         session?.token?.let { token -> dashboardCoordinator.refresh(token, showFeedback = false) }

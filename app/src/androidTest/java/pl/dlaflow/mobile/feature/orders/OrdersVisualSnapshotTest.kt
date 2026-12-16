@@ -2,18 +2,30 @@ package pl.dlaflow.mobile.feature.orders
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -57,6 +69,70 @@ class OrdersVisualSnapshotTest {
         captureDetail("orders-detail-dark", dark = true)
     }
 
+    @Test
+    fun opensProductPhotoZoomsAndReturnsToOrder() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val photo = instrumentation.context.assets.open(SampleProductPhoto).use { input ->
+            requireNotNull(BitmapFactory.decodeStream(input)).asImageBitmap()
+        }
+        composeRule.setContent {
+            DlaFlowTheme(dark = true) { colors ->
+                Surface(color = colors.appBg) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        OrderDetailPanel(
+                            colors = colors,
+                            orderNumber = "ORD-1001",
+                            state = DlaFlowUiState.Content(detail()),
+                            thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> photo },
+                            onClose = {},
+                            onRetry = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val thumbnail = composeRule.onNodeWithTag("orders_detail_product_photo", useUnmergedTree = true)
+        thumbnail.performScrollTo().performClick()
+        val preview = composeRule.onNodeWithTag("orders_detail_photo_preview")
+        val image = composeRule.onNodeWithContentDescription("Zdjęcie produktu: Pamiątka Pierwszej Komunii")
+        val zoomOut = composeRule.onNodeWithContentDescription("Pomniejsz zdjęcie")
+        preview.assertIsDisplayed()
+        image.assertIsDisplayed()
+        zoomOut.assertIsNotEnabled()
+        image.performTouchInput { doubleClick() }
+        zoomOut.assertIsEnabled()
+        zoomOut.performClick().assertIsNotEnabled()
+        image.performTouchInput {
+            pinch(
+                start0 = center - Offset(30f, 0f),
+                end0 = center - Offset(90f, 0f),
+                start1 = center + Offset(30f, 0f),
+                end1 = center + Offset(90f, 0f),
+            )
+        }
+        zoomOut.assertIsEnabled()
+        image.performTouchInput { doubleClick() }
+        zoomOut.assertIsNotEnabled()
+
+        val context = instrumentation.targetContext
+        val outputDir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            ?.let(::File)?.apply { mkdirs() } ?: requireNotNull(context.getExternalFilesDir("qa"))
+        File(outputDir, "orders-product-photo-preview.png").outputStream().use { stream ->
+            assertTrue(preview.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, stream))
+        }
+
+        composeRule.onNodeWithContentDescription("Zamknij podgląd zdjęcia").performClick()
+        preview.assertDoesNotExist()
+        thumbnail.assertIsDisplayed().performClick()
+        preview.assertIsDisplayed()
+        ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK"),
+        ).use { it.readBytes() }
+        preview.assertDoesNotExist()
+        thumbnail.assertIsDisplayed()
+    }
+
     private fun captureDetail(name: String, dark: Boolean) {
         capture(
             name = name,
@@ -91,6 +167,12 @@ class OrdersVisualSnapshotTest {
         }
         composeRule.onNodeWithText(expectedText).assertIsDisplayed()
         val isDetail = state.route is OrdersRoute.Detail
+        for (counter in listOf("Wiadomości 1", "Przesyłki 1", "Dokumenty 1")) {
+            composeRule.onAllNodesWithText(counter).onFirst().assertIsDisplayed()
+        }
+        if (isDetail) {
+            composeRule.onNodeWithTag("orders_detail_carrier_logo", useUnmergedTree = true).assertIsDisplayed()
+        }
         val photoTag = if (isDetail) "orders_detail_product_photo" else "orders_list_product_photo"
         val photoBounds = composeRule.onAllNodesWithTag(photoTag, useUnmergedTree = true)
             .onFirst().assertIsDisplayed().getUnclippedBoundsInRoot()

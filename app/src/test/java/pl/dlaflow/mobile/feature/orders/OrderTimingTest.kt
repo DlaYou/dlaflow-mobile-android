@@ -46,6 +46,12 @@ class OrderTimingTest {
     }
 
     @Test
+    fun `deadline is overdue immediately after its exact timestamp`() {
+        assertEquals(OrdersDeadlineKind.MINUTES, ordersDeadlinePresentation("2026-07-18T10:00:00Z", now, warsaw).kind)
+        assertEquals(OrdersDeadlineKind.OVERDUE, ordersDeadlinePresentation("2026-07-18T09:59:59Z", now, warsaw).kind)
+    }
+
+    @Test
     fun `delivered shipment shows delivery date`() {
         assertEquals(
             OrdersShipmentTimingPresentation(OrdersShipmentTimingKind.DELIVERED, timestamp = "2026-08-19T09:00:00Z"),
@@ -107,6 +113,37 @@ class OrderTimingTest {
     }
 
     @Test
+    fun `finished orders without dispatch data have no pending deadline`() {
+        for (status in listOf("Zwrócone", "Wysłane", "Dostarczone", "Zakończone")) {
+            assertNull(
+                status,
+                ordersShipmentTimingPresentation(
+                    shipmentStage = "pending",
+                    shippedAt = "",
+                    deliveredAt = "",
+                    shippingDeadlineAt = "2026-07-17T12:00:00Z",
+                    orderStatus = status,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `returned order retains recorded dispatch time`() {
+        val shippedAt = "2026-07-17T14:00:00Z"
+        assertEquals(
+            OrdersShipmentTimingPresentation(OrdersShipmentTimingKind.SHIPPED, timestamp = shippedAt),
+            ordersShipmentTimingPresentation(
+                shipmentStage = "returned",
+                shippedAt = shippedAt,
+                deliveredAt = "",
+                shippingDeadlineAt = "2026-07-17T12:00:00Z",
+                orderStatus = "Zwrócone",
+            ),
+        )
+    }
+
+    @Test
     fun `cancelled order retains recorded dispatch time`() {
         val shippedAt = "2026-07-17T14:00:00Z"
         assertEquals(
@@ -117,6 +154,19 @@ class OrderTimingTest {
                 deliveredAt = "",
                 shippingDeadlineAt = "2026-07-17T12:00:00Z",
                 orderStatus = "Anulowane",
+            ),
+        )
+    }
+
+    @Test
+    fun `cancelled shipment has no pending deadline`() {
+        assertNull(
+            ordersShipmentTimingPresentation(
+                shipmentStage = "cancelled",
+                shippedAt = "",
+                deliveredAt = "",
+                shippingDeadlineAt = "2026-07-17T12:00:00Z",
+                orderStatus = "W realizacji",
             ),
         )
     }

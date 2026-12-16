@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -446,6 +447,11 @@ private fun OrderDetailProductRow(
     currency: String,
     thumbnailLoader: DlaFlowThumbnailLoader,
 ) {
+    var showPhoto by rememberSaveable(item.id, item.image) { mutableStateOf(false) }
+    val photoActionLabel = stringResource(R.string.orders_open_product_photo, item.name)
+    val photoAction = if (item.image.isBlank()) Modifier else Modifier
+        .clickable(role = Role.Button) { showPhoto = true }
+        .semantics { contentDescription = photoActionLabel }
     val total = item.lineTotal.takeIf { it > 0.0 } ?: item.unitPrice * item.quantity.coerceAtLeast(1)
     val identifiers = listOfNotNull(
         item.sku.takeIf { it.isNotBlank() }?.let { stringResource(R.string.orders_value_sku, it) },
@@ -462,7 +468,8 @@ private fun OrderDetailProductRow(
             loader = thumbnailLoader,
             modifier = Modifier
                 .size(if (item.image.isBlank()) 48.dp else 112.dp)
-                .testTag("orders_detail_product_photo"),
+                .testTag("orders_detail_product_photo")
+                .then(photoAction),
             contentScale = ContentScale.Fit,
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -486,6 +493,14 @@ private fun OrderDetailProductRow(
             )
         }
     }
+    if (showPhoto && item.image.isNotBlank()) {
+        OrderProductPhotoPreview(
+            colors = colors,
+            item = item,
+            loader = thumbnailLoader,
+            onDismiss = { showPhoto = false },
+        )
+    }
 }
 
 @Composable
@@ -508,8 +523,7 @@ private fun OrderDetailColoredValue(
 private fun OrderDetailDeliveryCard(colors: DlaFlowComposeColors, order: OrderDetailContent) {
     val shipment = order.shipments.firstOrNull()
     val carrier = shipment?.carrier.orEmpty().ifBlank { order.delivery.method }
-    val isInPost = carrier.contains("inpost", ignoreCase = true) ||
-        order.delivery.method.contains("paczkomat", ignoreCase = true)
+    val logo = ordersCarrierLogoResource(carrier, colors.dark)
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -519,12 +533,12 @@ private fun OrderDetailDeliveryCard(colors: DlaFlowComposeColors, order: OrderDe
                 .border(1.dp, colors.borderSubtle, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (isInPost) {
+            if (logo != null) {
                 androidx.compose.foundation.Image(
-                    painter = painterResource(R.drawable.inpost_logo),
-                    contentDescription = stringResource(R.string.orders_delivery_inpost),
+                    painter = painterResource(logo),
+                    contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().padding(5.dp),
+                    modifier = Modifier.fillMaxWidth().padding(5.dp).testTag("orders_detail_carrier_logo"),
                 )
             } else {
                 Icon(
@@ -564,6 +578,12 @@ private fun OrderDetailDeliveryCard(colors: DlaFlowComposeColors, order: OrderDe
             lineHeight = 17.sp,
         )
     }
+    OrdersRelatedCounts(
+        colors = colors,
+        messages = order.messages.size,
+        shipments = order.shipments.size,
+        documents = order.documentsCount,
+    )
 }
 
 @Composable

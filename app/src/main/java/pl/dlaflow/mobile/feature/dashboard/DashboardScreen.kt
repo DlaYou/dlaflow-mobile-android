@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
@@ -73,17 +72,9 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationEmptyRow
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationRow
-import pl.dlaflow.mobile.core.designsystem.DlaFlowPhotoTaskCard
+import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
-
-internal fun dashboardQuickAction(index: Int): DashboardAction = when (index) {
-    0 -> DashboardAction.ScanPackage
-    1 -> DashboardAction.OpenProductWork
-    2 -> DashboardAction.OpenStatistics
-    3 -> DashboardAction.OpenProducts
-    else -> error("Unsupported dashboard quick action index: $index")
-}
 
 private val dashboardPanelShape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
 private val dashboardLocale = Locale.forLanguageTag("pl-PL")
@@ -94,7 +85,6 @@ internal fun DashboardFeatureScreen(
     colors: DlaFlowComposeColors,
     sessionUserName: String,
     state: DashboardUiState,
-    fallbackPhotoTask: DashboardPhotoTask?,
     onAction: (DashboardAction) -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit = {},
 ) {
@@ -133,7 +123,6 @@ internal fun DashboardFeatureScreen(
                             onOpenNotifications = { onAction(DashboardAction.OpenNotifications) },
                             onOpenNotification = onOpenNotification,
                         )
-                        ActivePhotoTaskSection(colors, content.activePhotoTask, fallbackPhotoTask, onAction)
                     }
                 }
 
@@ -229,12 +218,7 @@ private fun DashboardGreeting(colors: DlaFlowComposeColors, userName: String, lo
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                stringResource(R.string.dashboard_greeting_loading_title),
-                color = colors.textStrong,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            DlaFlowScreenHeader(colors, stringResource(R.string.dashboard_greeting_loading_title))
             DlaFlowSkeletonBlock(
                 colors = colors,
                 modifier = Modifier.width(56.dp).height(18.dp).testTag("dashboard_greeting_loading_name"),
@@ -247,14 +231,7 @@ private fun DashboardGreeting(colors: DlaFlowComposeColors, userName: String, lo
             displayFallback = stringResource(R.string.dashboard_name_fallback_display),
             firstNameFallback = stringResource(R.string.dashboard_name_fallback_first),
         )
-        Text(
-            stringResource(R.string.dashboard_greeting, firstName),
-            color = colors.textStrong,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 24.sp,
-            modifier = Modifier.semantics { heading() },
-        )
+        DlaFlowScreenHeader(colors, stringResource(R.string.dashboard_greeting, firstName))
     }
 }
 
@@ -660,13 +637,10 @@ private fun QuickActions(
 @Composable
 private fun QuickActionItems(colors: DlaFlowComposeColors, modifier: Modifier, onAction: (DashboardAction) -> Unit) {
     QuickActionButton(colors, stringResource(R.string.dashboard_quick_scan), Icons.Rounded.QrCodeScanner, colors.primary, modifier) {
-        onAction(dashboardQuickAction(0))
-    }
-    QuickActionButton(colors, stringResource(R.string.dashboard_quick_product_work), Icons.Rounded.Add, colors.success, modifier) {
-        onAction(dashboardQuickAction(1))
+        onAction(DashboardAction.ScanPackage)
     }
     QuickActionButton(colors, stringResource(R.string.dashboard_quick_statistics), Icons.Rounded.BarChart, colors.orange, modifier) {
-        onAction(dashboardQuickAction(2))
+        onAction(DashboardAction.OpenStatistics)
     }
 }
 
@@ -794,33 +768,6 @@ private fun DashboardNotificationPreview(
             expanded = true,
         )
     }
-}
-
-@Composable
-private fun ActivePhotoTaskSection(
-    colors: DlaFlowComposeColors,
-    activePhotoTask: DashboardPhotoTask?,
-    fallbackPhotoTask: DashboardPhotoTask?,
-    onAction: (DashboardAction) -> Unit,
-) {
-    val task = activePhotoTask ?: fallbackPhotoTask ?: return
-    DlaFlowPhotoTaskCard(
-        colors = colors,
-        title = stringResource(R.string.dashboard_photo_task_title),
-        productName = task.productName,
-        skuText = if (task.productSku.isBlank()) "" else stringResource(R.string.dashboard_photo_task_sku, task.productSku),
-        photosLabel = stringResource(R.string.dashboard_photo_task_photos),
-        photosProgress = stringResource(R.string.dashboard_photo_task_photo_count, task.mediaCount, task.maxPhotos),
-        mediaCount = task.mediaCount,
-        maxPhotos = task.maxPhotos,
-        takePhotoLabel = stringResource(R.string.dashboard_photo_task_take),
-        pickPhotoLabel = stringResource(R.string.dashboard_photo_task_pick),
-        completeTaskLabel = stringResource(R.string.dashboard_photo_task_complete),
-        highlighted = true,
-        onTakePhoto = { onAction(DashboardAction.TakePhoto(task.id)) },
-        onPickPhoto = { onAction(DashboardAction.PickPhoto(task.id)) },
-        onCompletePhotoTask = { onAction(DashboardAction.CompletePhotoTask(task.id)) },
-    )
 }
 
 private fun displayFirstName(

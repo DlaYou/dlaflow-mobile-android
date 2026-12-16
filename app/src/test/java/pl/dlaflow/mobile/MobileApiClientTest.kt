@@ -1092,6 +1092,48 @@ class MobileApiClientTest {
     }
 
     @Test
+    fun `bulk read signs queued operation and status polls with canonical partial result`() {
+        val requestId = "2cda9335-b772-4f7c-95e0-b1f0c41056c2"
+        val requestBody = JSONObject().put("requestId", requestId).toString()
+        withMessageJsonResponses(listOf(
+            "202 Accepted" to """{"data":{"queued":true,"operationId":"operation/one"}}""",
+            "200 OK" to """{"data":{"status":"queued","result":null}}""",
+            "200 OK" to """{"data":{"status":"running","result":null}}""",
+            "200 OK" to """{"data":{"status":"completed","result":{"readCount":8,"failedCount":2,"readAt":"2026-12-13T12:00:00Z","unreadCount":3}}}""",
+            "200 OK" to """{"data":{"status":"failed","result":null}}""",
+        )) { client, requests, signer ->
+            val queued = client.markAllMessagesRead("token", requestId)
+            assertEquals("operation/one", queued.operationId)
+            assertEquals("queued", queued.status)
+            assertNull(queued.result)
+            assertEquals("queued", client.getMessagesReadAllStatus("token", queued.operationId).status)
+            assertEquals("running", client.getMessagesReadAllStatus("token", queued.operationId).status)
+            val completed = client.getMessagesReadAllStatus("token", queued.operationId)
+            assertEquals("completed", completed.status)
+            val result = requireNotNull(completed.result)
+            assertEquals(8, result.readCount)
+            assertEquals(2, result.failedCount)
+            assertEquals(3, result.unreadCount)
+            assertEquals("2026-12-13T12:00:00Z", result.readAt)
+            val failed = client.getMessagesReadAllStatus("token", queued.operationId)
+            assertEquals("failed", failed.status)
+            assertNull(failed.result)
+            assertEquals("POST", requests.first().method)
+            assertEquals(requestBody, requests.first().body)
+            assertEquals("/api/mobile/messages/read-all", requests.first().path)
+            assertEquals(4, requests.drop(1).count { it.method == "GET" && it.path == "/api/mobile/messages/read-all/operation%2Fone" })
+            requests.forEachIndexed { index, request ->
+                assertEquals("Bearer token", request.headers["authorization"])
+                assertEquals("v1", request.headers["x-dlaflow-signature-version"])
+                assertEquals("device-123", request.headers["x-dlaflow-device-id"])
+                assertEquals("fake-signature", request.headers["x-dlaflow-signature"])
+                assertEquals(sha256Hex(if (index == 0) requestBody.toByteArray() else byteArrayOf()), request.headers["x-dlaflow-body-sha256"])
+            }
+            assertEquals("v1\nGET\n/api/mobile/messages/read-all/operation%2Fone\n${sha256Hex(byteArrayOf())}\n1783540000\nnonce-abc-123456\ndevice-123", signer.lastCanonical)
+        }
+    }
+
+    @Test
     fun `message read snapshots encode requested ids and preserve omitted deleted ids`() {
         val response = """{"data":{"items":[],"total":0,"unreadCount":0,"knownThreads":[{"id":"thread/one","readAt":"2026-12-13T12:00:00Z","status":"read"},{"id":"thread?two","readAt":null,"status":"unread"}]}}"""
         withMessageJsonResponses(listOf("200 OK" to response)) { client, requests, signer ->
@@ -1114,12 +1156,60 @@ class MobileApiClientTest {
     }
 
     @Test
+    fun `bulk read retry preserves the same signed idempotency key`() {
+        val response = "202 Accepted" to """{"data":{"queued":true,"operationId":"operation-1"}}"""
+        val requestId = "2cda9335-b772-4f7c-95e0-b1f0c41056c2"
+        withMessageJsonResponses(listOf(response, response)) { client, requests, _ ->
+            assertEquals(client.markAllMessagesRead("token", requestId), client.markAllMessagesRead("token", requestId))
+            assertEquals(2, requests.size)
+            assertTrue(requests.all { JSONObject(it.body).getString("requestId") == requestId })
+            assertEquals(requests.first().headers["x-dlaflow-body-sha256"], requests.last().headers["x-dlaflow-body-sha256"])
+        }
+    }
+
+    @Test
+    fun `bulk read rejects malformed typed results and never echoes response fields`() {
+        listOf(
+            """{"data":{"status":"unknown-private-value","result":null}}""",
+            """{"data":{"status":"completed","result":null}}""",
+            """{"data":{"status":"running","result":{"readCount":0,"failedCount":0,"readAt":null,"unreadCount":0}}}""",
+            """{"data":{"status":"completed","result":{"readCount":"8","failedCount":0,"readAt":null,"unreadCount":0}}}""",
+            """{"data":{"status":"completed","result":{"readCount":-1,"failedCount":0,"readAt":null,"unreadCount":0}}}""",
+            """{"data":{"status":"completed","result":{"readCount":2147483648,"failedCount":0,"readAt":null,"unreadCount":0}}}""",
+            """{"data":{"status":"completed","result":{"readCount":1.5,"failedCount":0,"readAt":null,"unreadCount":0}}}""",
+            """{"data":{"status":"completed","result":{"readCount":1,"failedCount":0,"readAt":false,"unreadCount":0}}}""",
+            """{"data":{"status":"completed","result":{"readCount":1,"failedCount":0,"readAt":"private-invalid-date","unreadCount":0}}}""",
+            """{"data":{"status":"completed","result":{"readCount":1,"failedCount":0,"unreadCount":0}}}""",
+        ).forEach { response ->
+            withSingleJsonResponse(response) { client, _ ->
+                val error = assertThrows(IllegalStateException::class.java) { client.getMessagesReadAllStatus("token", "operation-1") }
+                assertEquals("Invalid mobile message response.", error.message)
+            }
+        }
+        listOf(
+            """{"data":{"queued":"true","operationId":"operation-1"}}""",
+            """{"data":{"queued":false,"operationId":"operation-1"}}""",
+            """{"data":{"queued":true,"operationId":""}}""",
+        ).forEach { response ->
+            withSingleJsonResponse(response) { client, _ ->
+                val error = assertThrows(IllegalStateException::class.java) { client.markAllMessagesRead("token", "2cda9335-b772-4f7c-95e0-b1f0c41056c2") }
+                assertEquals("Invalid mobile message response.", error.message)
+            }
+        }
+        withSingleJsonResponse("""{"data":{"status":"completed","result":{"readCount":0,"failedCount":0,"readAt":null,"unreadCount":0}}}""") { client, _ ->
+            assertNull(client.getMessagesReadAllStatus("token", "operation-1").result!!.readAt)
+        }
+    }
+
+    @Test
     fun `message snapshot transport caps ids and rejects invalid or unrelated snapshots`() {
         val client = MobileApiClient("http://127.0.0.1:1")
         listOf("", " ", "x".repeat(201), "thread,other", "thread\nprivate").forEach { invalidId ->
+            assertThrows(IllegalArgumentException::class.java) { client.getMessagesReadAllStatus("token", invalidId) }
             assertThrows(IllegalArgumentException::class.java) { client.listMessages("token", "", "all", false, null, 20, listOf(invalidId)) }
         }
         listOf("", " ", "not-a-uuid", "1-1-1-1-1", "x".repeat(121), "2cda9335-b772-4f7c-95e0-b1f0c41056c2\nprivate").forEach { invalidId ->
+            assertThrows(IllegalArgumentException::class.java) { client.markAllMessagesRead("token", invalidId) }
         }
         assertThrows(IllegalArgumentException::class.java) {
             client.listMessages("token", "", "all", false, null, 20, (1..101).map { "thread-$it" })

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
@@ -44,6 +45,8 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -84,6 +87,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
+import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowPrimaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
@@ -153,14 +157,12 @@ private fun MessagesInboxScreen(
     onAction: (MessagesAction) -> Unit,
 ) {
     var filtersDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var actionsMenuOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "Wiadomości",
-                color = colors.textStrong,
-                fontSize = 16.5.sp,
-                fontFamily = DlaFlowInter,
-                fontWeight = FontWeight.ExtraBold,
+            DlaFlowScreenHeader(
+                colors = colors,
+                title = "Wiadomości",
                 modifier = Modifier.weight(1f),
             )
             DlaFlowHeaderIconButton(
@@ -170,6 +172,31 @@ private fun MessagesInboxScreen(
                 enabled = !state.isRefreshing && state.activeListRequestId == null && state.listState != DlaFlowUiState.Loading,
                 onClick = { onAction(MessagesAction.Refresh) },
             )
+            Box {
+                DlaFlowHeaderIconButton(
+                    colors = colors,
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = stringResource(R.string.messages_more_actions),
+                    onClick = { actionsMenuOpen = true },
+                )
+                DropdownMenu(
+                    expanded = actionsMenuOpen,
+                    onDismissRequest = { actionsMenuOpen = false },
+                    containerColor = colors.surface,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.messages_mark_all_read), color = colors.textStrong) },
+                        leadingIcon = { androidx.compose.material3.Icon(Icons.Rounded.DoneAll, null, tint = colors.textMuted) },
+                        modifier = Modifier.testTag("messages_mark_all_read"),
+                        enabled = (state.listContentOrNull()?.unreadCount ?: 0) > 0 &&
+                            !state.isMarkingAllRead && state.activeMutationRequestId == null,
+                        onClick = {
+                            actionsMenuOpen = false
+                            onAction(MessagesAction.MarkAllRead)
+                        },
+                    )
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             DlaFlowSearchField(
@@ -995,7 +1022,7 @@ internal fun MessageReplyComposer(
     modifier: Modifier = Modifier,
 ) {
     var body by remember(state.route) { mutableStateOf("") }
-    val enabled = canSendMessageReply(body, state.isSendingReply)
+    val enabled = canSendMessageReply(body, state.isSendingReply || state.activeMutationRequestId != null || state.isLoadingMore)
     Row(
         modifier = modifier
             .fillMaxWidth()

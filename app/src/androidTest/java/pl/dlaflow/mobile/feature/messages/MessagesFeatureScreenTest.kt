@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -94,6 +95,11 @@ class MessagesFeatureScreenTest {
         composeRule.onNodeWithContentDescription("Odśwież wiadomości")
             .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
         composeRule.runOnIdle { assertEquals(listOf(MessagesAction.Refresh), actions) }
+        composeRule.onNodeWithText("Oznacz wszystkie jako przeczytane").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Więcej opcji wiadomości").performClick()
+        composeRule.onNodeWithText("Oznacz wszystkie jako przeczytane")
+            .assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.runOnIdle { assertEquals(listOf(MessagesAction.Refresh, MessagesAction.MarkAllRead), actions) }
     }
 
     @Test
@@ -124,12 +130,27 @@ class MessagesFeatureScreenTest {
         all.assertIsSelected().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         assertEquals(all.getUnclippedBoundsInRoot().top.value, unread.getUnclippedBoundsInRoot().top.value, 1f)
         captureSyntheticPreview("messages-controls-360dp-font130-dark")
+        composeRule.onNodeWithText("Oznacz wszystkie jako przeczytane").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Więcej opcji wiadomości").performClick()
+        val markAll = composeRule.onNodeWithText("Oznacz wszystkie jako przeczytane")
+        markAll.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
         unread.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.runOnIdle {
-            assertEquals(listOf(MessagesAction.FilterChanged(MessagesFilter.UNREAD)), actions)
-            state.value = state.value.copy(isRefreshing = true)
+            assertEquals(listOf(MessagesAction.MarkAllRead, MessagesAction.FilterChanged(MessagesFilter.UNREAD)), actions)
+            state.value = state.value.copy(isRefreshing = true, isMarkingAllRead = true)
         }
         composeRule.onNodeWithContentDescription("Odśwież wiadomości").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Więcej opcji wiadomości").performClick()
+        markAll.assertIsNotEnabled()
+        composeRule.runOnIdle { state.value = state.value.copy(isMarkingAllRead = false, activeMutationRequestId = 31L) }
+        markAll.assertIsNotEnabled()
+        composeRule.runOnIdle {
+            state.value = state.value.copy(
+                activeMutationRequestId = null,
+                listState = DlaFlowUiState.Content(state.value.listContentOrNull()!!.copy(unreadCount = 0)),
+            )
+        }
+        markAll.assertIsNotEnabled()
     }
 
     @Test

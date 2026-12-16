@@ -75,11 +75,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.TextUnit
 import java.util.Locale
@@ -88,20 +91,22 @@ import java.util.Locale
 internal fun DlaFlowScreenHeader(
     colors: DlaFlowComposeColors,
     title: String,
-    subtitle: String,
+    subtitle: String = "",
     subtitleColor: Color = colors.textMuted,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier) {
         Text(
             text = title,
             color = colors.textStrong,
-            fontSize = 16.5.sp,
+            fontSize = 18.sp,
             fontFamily = DlaFlowInter,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             letterSpacing = 0.sp,
-            lineHeight = 20.sp,
-            maxLines = 1,
+            lineHeight = 24.sp,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
         )
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(DlaFlowDimensions.headerGap))
@@ -547,6 +552,7 @@ internal fun DlaFlowThumbnail(
 ) {
     var bitmap by remember(loader, url) { mutableStateOf<ImageBitmap?>(null) }
     var targetMaxDimension by remember(loader, url) { mutableStateOf(0) }
+    var imageLoadFailed by remember(loader, url, targetMaxDimension) { mutableStateOf(false) }
     val imageAlpha by animateFloatAsState(
         targetValue = if (bitmap != null) 1f else 0f,
         animationSpec = tween(durationMillis = 300),
@@ -557,11 +563,14 @@ internal fun DlaFlowThumbnail(
             var loaded: ImageBitmap? = null
             repeat(3) { attempt ->
                 if (loaded == null) {
-                    loaded = runCatching { loader.load(url, targetMaxDimension) }.getOrNull()
+                    loaded = runCatching { loader.load(url, targetMaxDimension) }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .getOrNull()
                     if (loaded == null && attempt < 2) delay(160L)
                 }
             }
             bitmap = loaded
+            imageLoadFailed = loaded == null
         }
     }
     Box(
@@ -579,7 +588,7 @@ internal fun DlaFlowThumbnail(
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize().alpha(imageAlpha),
             )
-        } ?: if (url.isBlank()) {
+        } ?: if (url.isBlank() || imageLoadFailed) {
             Icon(
                 imageVector = placeholderIcon,
                 contentDescription = contentDescription,

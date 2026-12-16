@@ -19,6 +19,7 @@ import pl.dlaflow.mobile.feature.notifications.notificationDestinationFor
 
 object DlaFlowDeepLinks {
     const val extraFocusPhotoTaskId = "pl.dlaflow.mobile.FOCUS_PHOTO_TASK_ID"
+    const val extraOpenPhotoTasks = "pl.dlaflow.mobile.OPEN_PHOTO_TASKS"
     const val extraOpenOrders = "pl.dlaflow.mobile.OPEN_ORDERS"
     const val extraOpenOrderNumber = "pl.dlaflow.mobile.OPEN_ORDER_NUMBER"
     const val extraOrdersFilter = "pl.dlaflow.mobile.ORDERS_FILTER"
@@ -30,9 +31,10 @@ object DlaFlowDeepLinks {
     const val extraMessageThreadId = "pl.dlaflow.mobile.MESSAGE_THREAD_ID"
     const val extraSmokePackageCode = "pl.dlaflow.mobile.SMOKE_PACKAGE_CODE"
 
-    fun photoTaskIntent(context: Context, taskId: String): Intent {
+    fun photoTaskIntent(context: Context, taskId: String? = null): Intent {
         return Intent(context, MainActivity::class.java)
-            .putExtra(extraFocusPhotoTaskId, taskId)
+            .putExtra(extraOpenPhotoTasks, true)
+            .apply { taskId?.let { putExtra(extraFocusPhotoTaskId, it) } }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
@@ -228,9 +230,8 @@ object DlaFlowNotifications {
             NotificationDestination.Orders -> DlaFlowDeepLinks.ordersIntent(context)
             is NotificationDestination.Order -> DlaFlowDeepLinks.ordersIntent(context, orderNumber = destination.orderNumber)
             NotificationDestination.OverdueOrders -> DlaFlowDeepLinks.ordersIntent(context, filter = "OVERDUE")
-            NotificationDestination.Products,
-            NotificationDestination.PhotoTasks,
-            -> DlaFlowDeepLinks.productsIntent(context)
+            NotificationDestination.Products -> DlaFlowDeepLinks.productsIntent(context)
+            NotificationDestination.PhotoTasks -> DlaFlowDeepLinks.photoTaskIntent(context)
             NotificationDestination.Messages -> DlaFlowDeepLinks.messagesIntent(context, messageThreadId)
             NotificationDestination.ContactAdmin -> DlaFlowDeepLinks.settingsIntent(context)
             NotificationDestination.LogsSummary,

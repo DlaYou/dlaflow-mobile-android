@@ -296,7 +296,8 @@ class DashboardFeatureScreenTest {
                 assertTrue(composeRule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, stream))
             }
         nodes.forEach { it.performScrollTo().performClick() }
-        listOf("Skanuj kod", "Zdjęcia", "Raporty").forEach { label ->
+        composeRule.onNode(hasText("Zdjęcia") and hasClickAction()).assertDoesNotExist()
+        listOf("Skanuj kod", "Raporty").forEach { label ->
             composeRule.onNode(hasText(label) and hasClickAction())
                 .performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         }
@@ -307,7 +308,7 @@ class DashboardFeatureScreenTest {
                 DashboardAction.OpenOrdersFilter(MobileKpiDestination.TO_SHIP),
                 DashboardAction.OpenOrdersFilter(MobileKpiDestination.OVERDUE),
                 DashboardAction.OpenOrdersFilter(MobileKpiDestination.MESSAGES),
-                DashboardAction.ScanPackage, DashboardAction.OpenProductWork, DashboardAction.OpenStatistics,
+                DashboardAction.ScanPackage, DashboardAction.OpenStatistics,
                 DashboardAction.OpenNotifications,
             ), actions)
         }
@@ -356,7 +357,6 @@ class DashboardFeatureScreenTest {
                                     colors = colors,
                                     sessionUserName = "Operator",
                                     state = stateProvider?.invoke() ?: state,
-                                    fallbackPhotoTask = null,
                                     onAction = actions::add,
                                     onOpenNotification = onOpenNotification,
                                 )

@@ -1,5 +1,6 @@
 package pl.dlaflow.mobile.feature.messages
 
+import java.util.UUID
 import java.util.concurrent.Executor
 
 internal class MessagesCoordinator(
@@ -9,8 +10,13 @@ internal class MessagesCoordinator(
     private val postToMain: (() -> Unit) -> Unit,
     private val onUnauthorized: (Throwable, MessagesOperation, Boolean, () -> Unit, () -> Unit) -> Unit,
     private val onStateChanged: () -> Unit = {},
+    private val scheduleReadAllPoll: (() -> Unit) -> Unit = {},
+    private val canPollReadAll: () -> Boolean = { true },
     private val isVisible: () -> Boolean = { true },
 ) {
+    private var pendingReadAllRequest: MessagesMutationRequest? = null
+    private var scheduledReadAllRequestId: Long? = null
+    private var readAllPollCount = 0
 
     fun open(token: String, query: MessagesQuery = stateHolder.state.query, allowUnauthorizedRetry: Boolean = true): Boolean {
         val request = stateHolder.beginListReset(token, query)
@@ -26,6 +32,11 @@ internal class MessagesCoordinator(
 
     fun syncVisible(token: String): Boolean {
         if (!isVisible()) return false
+        val pending = pendingReadAllRequest
+        if (pending != null && pending.sessionKey == token && stateHolder.isCurrentReadAll(pending)) {
+            scheduleStatus(token, pending)
+            return true
+        }
         if (stateHolder.state.route is MessagesRoute.Detail) {
             val request = stateHolder.beginSilentDetailSync(token) ?: return false
             executeDetail(token, request, MessagesOperation.Detail(request.threadId, request.mode), false)
@@ -33,6 +44,19 @@ internal class MessagesCoordinator(
             val request = stateHolder.beginSilentListSync(token) ?: return false
             executeList(token, request, MessagesOperation.ListRefresh, false)
         }
+        return true
+    }
+
+    fun markAllRead(token: String, allowUnauthorizedRetry: Boolean = true, requestId: String = UUID.randomUUID().toString()): Boolean {
+        stateHolder.state.readAllOperationId?.takeIf { !stateHolder.state.isMarkingAllRead }?.let {
+            return retry(token, MessagesOperation.ReadAllStatus(it))
+        }
+        val retryId = (stateHolder.state.retryOperation as? MessagesOperation.Mutation)
+            ?.takeIf { it.kind == MessagesMutationKind.MARK_ALL_READ }?.requestId
+        val retainedRequestId = retryId ?: requestId
+        val request = stateHolder.beginMarkAllRead(token, retainedRequestId) ?: return false
+        readAllPollCount = 0
+        executeMutation(token, request, MessagesOperation.Mutation(request.kind, request.threadId, requestId = retainedRequestId), allowUnauthorizedRetry)
         return true
     }
 
@@ -88,6 +112,13 @@ internal class MessagesCoordinator(
     }
 
     fun retry(token: String, operation: MessagesOperation): Boolean = when (operation) {
+        is MessagesOperation.ReadAllStatus -> {
+            val request = stateHolder.beginReadAllResume(token, operation.operationId) ?: return false
+            pendingReadAllRequest = request
+            readAllPollCount = 0
+            executeReadAllStatus(token, request)
+            true
+        }
         is MessagesOperation.ListReset -> open(token, operation.query, allowUnauthorizedRetry = false)
         MessagesOperation.ListRefresh -> refresh(token, allowUnauthorizedRetry = false)
         MessagesOperation.LoadMore -> loadMore(token, allowUnauthorizedRetry = false)
@@ -99,6 +130,7 @@ internal class MessagesCoordinator(
             MessagesDetailLoadMode.LOAD_MORE -> loadMoreDetail(token, allowUnauthorizedRetry = false)
         }
         is MessagesOperation.Mutation -> when (operation.kind) {
+            MessagesMutationKind.MARK_ALL_READ -> markAllRead(token, allowUnauthorizedRetry = false, requestId = operation.requestId ?: UUID.randomUUID().toString())
             MessagesMutationKind.MARK_READ -> markThreadRead(token, allowUnauthorizedRetry = false)
             MessagesMutationKind.REFRESH_THREAD -> refreshThread(token, allowUnauthorizedRetry = false)
             MessagesMutationKind.REPLY -> {
@@ -110,6 +142,9 @@ internal class MessagesCoordinator(
     }
 
     fun reset() {
+        pendingReadAllRequest = null
+        scheduledReadAllRequestId = null
+        readAllPollCount = 0
         stateHolder.reset()
         onStateChanged()
     }
@@ -160,9 +195,18 @@ internal class MessagesCoordinator(
     }
 
     private fun executeMutation(token: String, request: MessagesMutationRequest, operation: MessagesOperation, allowUnauthorizedRetry: Boolean) {
+        if (request.kind == MessagesMutationKind.MARK_ALL_READ) {
+            executor.execute {
+                runCatching { gateway.markAllRead(token, request.requestIdempotencyKey.orEmpty()) }
+                    .onSuccess { result -> postToMain { acceptReadAllOperation(token, request, result) } }
+                    .onFailure { error -> postToMain { handleMutationFailure(token, request, operation, error, allowUnauthorizedRetry) } }
+            }
+            return
+        }
         executor.execute {
             runCatching {
                 when (request.kind) {
+                    MessagesMutationKind.MARK_ALL_READ -> error("Handled by read-all operation")
                     MessagesMutationKind.MARK_READ -> gateway.markRead(token, request.threadId)
                     MessagesMutationKind.REFRESH_THREAD -> gateway.refreshThread(token, request.threadId)
                     MessagesMutationKind.REPLY -> gateway.reply(
@@ -184,6 +228,68 @@ internal class MessagesCoordinator(
             }
                 .onFailure { error -> postToMain { handleMutationFailure(token, request, operation, error, allowUnauthorizedRetry) } }
         }
+    }
+
+    private fun acceptReadAllOperation(token: String, request: MessagesMutationRequest, operation: MessageReadAllOperation) {
+        if (!stateHolder.isCurrentReadAll(request)) return
+        when (operation.status) {
+            "queued", "running" -> {
+                stateHolder.acceptReadAllQueued(request, operation)
+                pendingReadAllRequest = request
+                scheduleStatus(token, request)
+            }
+            "completed" -> {
+                val result = operation.result
+                if (result == null) {
+                    stateHolder.acceptReadAllFailure(request, messagesSessionUnconfirmedMessage())
+                } else if (stateHolder.acceptMutationSuccess(request, MessageOperation(operation.operationId, null, false, false, "accepted", result.readAt, result.failedCount))) {
+                    pendingReadAllRequest = null
+                    val listRequest = stateHolder.beginListRefresh(token, preserveMessage = true)
+                    executeList(token, listRequest, MessagesOperation.ListRefresh, false)
+                }
+            }
+            else -> {
+                pendingReadAllRequest = null
+                stateHolder.acceptMutationFailure(request.copy(requestIdempotencyKey = null), messagesSessionUnconfirmedMessage())
+            }
+        }
+        onStateChanged()
+    }
+
+    private fun scheduleStatus(token: String, request: MessagesMutationRequest) {
+        if (scheduledReadAllRequestId == request.requestId || !stateHolder.isCurrentReadAll(request)) return
+        scheduledReadAllRequestId = request.requestId
+        scheduleReadAllPoll {
+            if (scheduledReadAllRequestId == request.requestId) scheduledReadAllRequestId = null
+            if (canPollReadAll() && stateHolder.isCurrentReadAll(request)) executeReadAllStatus(token, request)
+        }
+    }
+
+    private fun executeReadAllStatus(token: String, request: MessagesMutationRequest) {
+        val operationId = stateHolder.state.readAllOperationId ?: return
+        if (++readAllPollCount > 120) {
+            stateHolder.acceptReadAllFailure(request, messagesSessionUnconfirmedMessage())
+            onStateChanged()
+            return
+        }
+        executor.execute {
+            runCatching { gateway.readAllStatus(token, operationId) }
+                .onSuccess { result -> postToMain { acceptReadAllOperation(token, request, result) } }
+                .onFailure { error -> postToMain {
+                    if (mapMessagesFailure(error) == MessagesFailure.NoAccess) stateHolder.acceptMutationNoAccess(request)
+                    else if (stateHolder.acceptReadAllFailure(request, mapReadAllFailure(error))) {
+                        if (mapMessagesFailure(error) is MessagesFailure.Unauthorized) onUnauthorized(error, MessagesOperation.ReadAllStatus(operationId), false, {}, {})
+                    }
+                    onStateChanged()
+                } }
+        }
+    }
+
+    private fun mapReadAllFailure(error: Throwable) = when (val failure = mapMessagesFailure(error)) {
+        is MessagesFailure.Unauthorized -> failure.message
+        is MessagesFailure.Offline -> failure.message
+        is MessagesFailure.Retryable -> failure.message
+        MessagesFailure.NoAccess -> messagesSessionUnconfirmedMessage()
     }
 
     private fun handleListFailure(token: String, request: MessagesListRequest, operation: MessagesOperation, error: Throwable, allowUnauthorizedRetry: Boolean) {
