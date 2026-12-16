@@ -144,6 +144,21 @@ class OrderTimingTest {
     }
 
     @Test
+    fun `cancelled order retains recorded dispatch time`() {
+        val shippedAt = "2026-07-17T14:00:00Z"
+        assertEquals(
+            OrdersShipmentTimingPresentation(OrdersShipmentTimingKind.SHIPPED, timestamp = shippedAt),
+            ordersShipmentTimingPresentation(
+                shipmentStage = "transit",
+                shippedAt = shippedAt,
+                deliveredAt = "",
+                shippingDeadlineAt = "2026-07-17T12:00:00Z",
+                orderStatus = "Anulowane",
+            ),
+        )
+    }
+
+    @Test
     fun `cancelled shipment has no pending deadline`() {
         assertNull(
             ordersShipmentTimingPresentation(
