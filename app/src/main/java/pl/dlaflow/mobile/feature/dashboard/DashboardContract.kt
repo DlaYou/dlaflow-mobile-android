@@ -148,9 +148,7 @@ internal data class DashboardLoadRequest(
 internal sealed interface DashboardAction {
     data object Refresh : DashboardAction
     data object ScanPackage : DashboardAction
-    data object OpenProductWork : DashboardAction
     data object OpenStatistics : DashboardAction
-    data object OpenProducts : DashboardAction
     data object OpenNotifications : DashboardAction
     data class OpenOrdersFilter(val destination: MobileKpiDestination) : DashboardAction
     data class TakePhoto(val taskId: String) : DashboardAction

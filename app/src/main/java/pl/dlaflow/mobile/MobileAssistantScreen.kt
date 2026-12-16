@@ -43,14 +43,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -120,6 +118,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -141,7 +142,9 @@ import pl.dlaflow.mobile.app.navigation.MobileAssistantOverlayScreen
 import pl.dlaflow.mobile.app.navigation.MobileAssistantTab
 import pl.dlaflow.mobile.app.navigation.MobileRoute
 import pl.dlaflow.mobile.app.navigation.mobileAssistantBackAction
+import pl.dlaflow.mobile.core.designsystem.DlaFlowBackHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
+import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
@@ -169,7 +172,6 @@ import pl.dlaflow.mobile.feature.dashboard.DashboardContent
 import pl.dlaflow.mobile.feature.dashboard.DashboardFeatureScreen
 import pl.dlaflow.mobile.feature.dashboard.DashboardReportsScreen
 import pl.dlaflow.mobile.feature.dashboard.DashboardNotification
-import pl.dlaflow.mobile.feature.dashboard.DashboardPhotoTask
 import pl.dlaflow.mobile.feature.dashboard.DashboardUiState
 import pl.dlaflow.mobile.feature.dashboard.contentOrNull
 import pl.dlaflow.mobile.feature.orders.OrdersAction
@@ -299,6 +301,7 @@ internal fun MobileAssistantScreen(
     sessionUiState: MobileSessionUiState = if (session == null) MobileSessionUiState.PAIRING else MobileSessionUiState.CONNECTED,
     dashboardState: DashboardUiState,
     photoTasks: List<MobilePhotoTask>,
+    photoTasksRefreshing: Boolean,
     scannerState: ScannerUiState,
     statusMessage: String,
     selectedTab: MobileAssistantTab,
@@ -350,6 +353,7 @@ internal fun MobileAssistantScreen(
     onToggleProductVariants: (String) -> Unit = {},
     onQuickEditProduct: (MobileProduct, MobileProductQuickEditField, Double) -> Unit = { _, _, _ -> },
     onQuickEditVariant: (MobileProductVariant, MobileVariantQuickEditField, Double) -> Unit = { _, _, _ -> },
+    onOpenPhotoTasks: () -> Unit,
     onCloseOverlay: () -> Unit = {},
     onNotificationFilterChange: (MobileNotificationFilter) -> Unit = {},
     onMarkNotificationsRead: () -> Unit = {},
@@ -450,6 +454,7 @@ internal fun MobileAssistantScreen(
                             dashboardState = dashboardState,
                             dashboard = dashboard,
                             photoTasks = photoTasks,
+                            photoTasksRefreshing = photoTasksRefreshing,
                             scannerState = scannerState,
                             statusMessage = statusMessage,
                             selectedTab = selectedTab,
@@ -481,6 +486,7 @@ internal fun MobileAssistantScreen(
                             onToggleProductVariants = onToggleProductVariants,
                             onQuickEditProduct = onQuickEditProduct,
                             onQuickEditVariant = onQuickEditVariant,
+                            onOpenPhotoTasks = onOpenPhotoTasks,
                             onCloseOverlay = onCloseOverlay,
                             onNotificationFilterChange = onNotificationFilterChange,
                             onMarkNotificationsRead = onMarkNotificationsRead,
@@ -625,6 +631,7 @@ private fun AssistantContent(
     dashboardState: DashboardUiState,
     dashboard: DashboardContent?,
     photoTasks: List<MobilePhotoTask>,
+    photoTasksRefreshing: Boolean,
     scannerState: ScannerUiState,
     statusMessage: String,
     selectedTab: MobileAssistantTab,
@@ -656,6 +663,7 @@ private fun AssistantContent(
     onToggleProductVariants: (String) -> Unit,
     onQuickEditProduct: (MobileProduct, MobileProductQuickEditField, Double) -> Unit,
     onQuickEditVariant: (MobileProductVariant, MobileVariantQuickEditField, Double) -> Unit,
+    onOpenPhotoTasks: () -> Unit,
     onCloseOverlay: () -> Unit,
     onNotificationFilterChange: (MobileNotificationFilter) -> Unit,
     onMarkNotificationsRead: () -> Unit,
@@ -682,9 +690,9 @@ private fun AssistantContent(
         }
     }
     val contentScrollState = rememberScrollState()
-    val reportsScrollState = rememberScrollState()
+    val overlayScrollState = rememberScrollState()
     LaunchedEffect(mobileOverlayScreen) {
-        if (mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS) reportsScrollState.scrollTo(0)
+        if (mobileOverlayScreen != MobileAssistantOverlayScreen.NONE) overlayScrollState.scrollTo(0)
     }
     val latestMessagesState = rememberUpdatedState(messagesState)
     val latestMessagesAction = rememberUpdatedState(onMessagesAction)
@@ -747,6 +755,7 @@ private fun AssistantContent(
     val isRefreshing = when {
         mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> mobileNotificationsLoading
         mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> dashboardState.isRefreshing
+        mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> photoTasksRefreshing
         selectedTab == MobileAssistantTab.DASHBOARD -> dashboardState.isRefreshing
         selectedTab == MobileAssistantTab.MESSAGES -> messagesState.isRefreshing || messagesState.isLoadingMore
         selectedTab == MobileAssistantTab.ORDERS -> ordersState.isRefreshing
@@ -762,7 +771,7 @@ private fun AssistantContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(if (mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS) reportsScrollState else contentScrollState)
+                .verticalScroll(if (mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) contentScrollState else overlayScrollState)
                 .padding(start = 20.dp, top = 0.dp, end = 20.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -775,6 +784,11 @@ private fun AssistantContent(
                     { onDashboardAction(DashboardAction.ScanPackage) }
                 } else {
                     null
+                },
+                photoTaskCount = photoTasks.size,
+                onOpenPhotoTasks = onOpenPhotoTasks.takeIf {
+                    selectedTab == MobileAssistantTab.PRODUCTS &&
+                        mobileOverlayScreen == MobileAssistantOverlayScreen.NONE
                 },
                 onOpenNotifications = { onDashboardAction(DashboardAction.OpenNotifications) },
             )
@@ -793,6 +807,8 @@ private fun AssistantContent(
                     onMarkRead = onMarkNotificationsRead,
                     onOpenNotification = onOpenNotification,
                 )
+            } else if (mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS) {
+                PhotoTasksScreen(colors, photoTasks, photoTasksRefreshing, onCloseOverlay, onDashboardAction)
             } else if (mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS) {
                 DashboardReportsScreen(colors, dashboardState, onCloseOverlay)
             } else {
@@ -801,18 +817,6 @@ private fun AssistantContent(
                         colors = colors,
                         sessionUserName = session.userEmail,
                         state = dashboardState,
-                        fallbackPhotoTask = photoTasks.firstOrNull()?.let { task ->
-                            DashboardPhotoTask(
-                                id = task.id,
-                                productName = task.productName,
-                                productSku = task.productSku,
-                                productImage = "",
-                                status = task.status,
-                                mediaCount = task.mediaCount,
-                                maxPhotos = task.maxPhotos,
-                                expiresAt = task.expiresAt,
-                            )
-                        },
                         onAction = onDashboardAction,
                         onOpenNotification = onOpenNotification,
                     )
@@ -837,8 +841,6 @@ private fun AssistantContent(
                     MobileAssistantTab.PRODUCTS -> ProductsTab(
                         colors = colors,
                         thumbnailLoader = thumbnailLoader,
-                        dashboard = dashboard,
-                        photoTasks = photoTasks,
                         mobileProducts = mobileProducts,
                         mobileProductsNextCursor = mobileProductsNextCursor,
                         mobileProductsTotal = mobileProductsTotal,
@@ -856,9 +858,6 @@ private fun AssistantContent(
                         onToggleProductVariants = onToggleProductVariants,
                         onQuickEditProduct = onQuickEditProduct,
                         onQuickEditVariant = onQuickEditVariant,
-                        onTakePhoto = { taskId -> onDashboardAction(DashboardAction.TakePhoto(taskId)) },
-                        onPickPhoto = { taskId -> onDashboardAction(DashboardAction.PickPhoto(taskId)) },
-                        onCompletePhotoTask = { taskId -> onDashboardAction(DashboardAction.CompletePhotoTask(taskId)) },
                     )
                     MobileAssistantTab.MESSAGES -> MessagesFeatureScreen(
                         colors = colors,
@@ -904,8 +903,6 @@ private fun shouldShowAssistantStatus(message: String): Boolean {
 private fun ProductsTab(
     colors: DlaFlowComposeColors,
     thumbnailLoader: DlaFlowThumbnailLoader,
-    dashboard: DashboardContent?,
-    photoTasks: List<MobilePhotoTask>,
     mobileProducts: List<MobileProduct>,
     mobileProductsNextCursor: String?,
     mobileProductsTotal: Int,
@@ -923,22 +920,8 @@ private fun ProductsTab(
     onToggleProductVariants: (String) -> Unit,
     onQuickEditProduct: (MobileProduct, MobileProductQuickEditField, Double) -> Unit,
     onQuickEditVariant: (MobileProductVariant, MobileVariantQuickEditField, Double) -> Unit,
-    onTakePhoto: (String) -> Unit,
-    onPickPhoto: (String) -> Unit,
-    onCompletePhotoTask: (String) -> Unit,
 ) {
-    val dashboardTask = dashboard?.activePhotoTask?.toMobilePhotoTask()
-    val visibleTasks = if (photoTasks.isNotEmpty()) photoTasks else listOfNotNull(dashboardTask)
     var quickEdit by remember { mutableStateOf<ProductQuickEditTarget?>(null) }
-
-    if (visibleTasks.isEmpty()) {
-        ProductPhotoTaskMicroNotice(colors, onRefresh)
-    } else {
-        SectionTitle(colors, "Zdjęcia z telefonu")
-        visibleTasks.forEachIndexed { index, task ->
-            AssistantPhotoTaskCard(colors, task, index == 0, onTakePhoto, onPickPhoto, onCompletePhotoTask)
-        }
-    }
 
     ProductListHeader(
         colors = colors,
@@ -1034,9 +1017,7 @@ internal fun ProductListHeader(
     onRefresh: () -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            DlaFlowScreenHeader(colors, "Produkty", "")
-        }
+        DlaFlowScreenHeader(colors, "Produkty", modifier = Modifier.weight(1f))
         DlaFlowHeaderIconButton(
             colors = colors,
             icon = Icons.Rounded.Refresh,
@@ -1694,76 +1675,53 @@ private fun parseQuickEditInput(value: String): Double? {
     return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
 }
 
-private fun DashboardPhotoTask.toMobilePhotoTask(): MobilePhotoTask {
-    return MobilePhotoTask(
-        id = id,
-        productName = productName,
-        productSku = productSku,
-        status = status,
-        mediaCount = mediaCount,
-        maxPhotos = maxPhotos,
-        expiresAt = expiresAt,
+@Composable
+internal fun PhotoTasksScreen(
+    colors: DlaFlowComposeColors,
+    tasks: List<MobilePhotoTask>,
+    refreshing: Boolean,
+    onBack: () -> Unit,
+    onAction: (DashboardAction) -> Unit,
+) {
+    DlaFlowBackHeader(
+        colors = colors,
+        title = stringResource(R.string.products_photo_tasks_title),
+        subtitle = "",
+        backContentDescription = stringResource(R.string.products_photo_tasks_back),
+        onBack = onBack,
     )
+    when {
+        tasks.isNotEmpty() -> tasks.forEachIndexed { index, task ->
+            AssistantPhotoTaskCard(
+                colors = colors,
+                task = task,
+                highlighted = index == 0,
+                onTakePhoto = { onAction(DashboardAction.TakePhoto(it)) },
+                onPickPhoto = { onAction(DashboardAction.PickPhoto(it)) },
+                onCompletePhotoTask = { onAction(DashboardAction.CompletePhotoTask(it)) },
+            )
+        }
+        refreshing -> DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(72.dp))
+        else -> ProductPhotoTaskNotice(colors)
+    }
 }
 
 @Composable
-private fun ProductPhotoTaskMicroNotice(
-    colors: DlaFlowComposeColors,
-    onRefresh: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-            .clickable(onClick = onRefresh)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(colors.primarySoft),
-            contentAlignment = Alignment.Center,
+private fun ProductPhotoTaskNotice(colors: DlaFlowComposeColors) {
+    DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DlaFlowDimensions.inlineGap),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.AddBox,
-                contentDescription = null,
-                tint = colors.success,
-                modifier = Modifier.size(15.dp),
-            )
-        }
-        Spacer(Modifier.width(9.dp))
-        Column(modifier = Modifier.weight(1f)) {
+            DlaFlowIcon(Icons.Rounded.PhotoCamera, colors.primary, modifier = Modifier.size(36.dp))
             Text(
-                "Zdjęcia z telefonu",
-                color = colors.textStrong,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "Brak zadań zdjęciowych.",
+                text = stringResource(R.string.products_photo_tasks_empty),
                 color = colors.textMuted,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.weight(1f),
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "Odśwież",
-            color = colors.primary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-        )
     }
 }
 
@@ -1775,7 +1733,7 @@ private fun MessagesTab(
     onOpenNotifications: () -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit,
 ) {
-    SectionTitle(colors, "Wiadomości")
+    DlaFlowScreenHeader(colors, "Wiadomości")
     LegacyNotificationsList(colors, dashboard?.notifications.orEmpty(), onOpenNotifications, onOpenNotification, loading)
 }
 
@@ -1962,13 +1920,15 @@ private fun formatMobileUpdateBytes(bytes: Int): String {
 }
 
 @Composable
-private fun AppHeader(
+internal fun AppHeader(
     colors: DlaFlowComposeColors,
     status: String,
-    unreadCount: Int = 0,
-    unreadAttentionCount: Int = 0,
+    unreadCount: Int,
+    unreadAttentionCount: Int,
     onScanPackage: (() -> Unit)? = null,
-    onOpenNotifications: () -> Unit = {},
+    photoTaskCount: Int = 0,
+    onOpenPhotoTasks: (() -> Unit)? = null,
+    onOpenNotifications: () -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Image(
@@ -1990,10 +1950,24 @@ private fun AppHeader(
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            NotificationBell(
+            onOpenPhotoTasks?.let { openPhotoTasks ->
+                HeaderBadgeButton(
+                    colors = colors,
+                    icon = Icons.Rounded.PhotoCamera,
+                    label = stringResource(R.string.products_photo_tasks_title),
+                    count = photoTaskCount,
+                    badgeColor = colors.danger,
+                    onClick = openPhotoTasks,
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            val badgeState = notificationBadgeState(unreadCount, unreadAttentionCount)
+            HeaderBadgeButton(
                 colors = colors,
-                unreadCount = unreadCount,
-                unreadAttentionCount = unreadAttentionCount,
+                icon = Icons.Outlined.NotificationsNone,
+                label = "Powiadomienia",
+                count = if (badgeState == NotificationBadgeState.NONE) 0 else unreadCount,
+                badgeColor = if (badgeState == NotificationBadgeState.ATTENTION) colors.danger else colors.primary,
                 onClick = onOpenNotifications,
             )
         } else {
@@ -2003,30 +1977,31 @@ private fun AppHeader(
 }
 
 @Composable
-private fun NotificationBell(
+private fun HeaderBadgeButton(
     colors: DlaFlowComposeColors,
-    unreadCount: Int,
-    unreadAttentionCount: Int,
+    icon: ImageVector,
+    label: String,
+    count: Int,
+    badgeColor: Color,
     onClick: () -> Unit,
 ) {
-    val badgeState = notificationBadgeState(unreadCount, unreadAttentionCount)
-    val badgeColor = if (badgeState == NotificationBadgeState.ATTENTION) colors.danger else colors.primary
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(colors.surface)
             .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { if (count > 0) stateDescription = count.toString() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Outlined.NotificationsNone,
-            contentDescription = "Powiadomienia",
+            imageVector = icon,
+            contentDescription = label,
             tint = colors.text,
             modifier = Modifier.size(25.dp),
         )
-        if (badgeState != NotificationBadgeState.NONE) {
+        if (count > 0) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -2037,7 +2012,8 @@ private fun NotificationBell(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = unreadCount.coerceAtMost(99).toString(),
+                    text = count.coerceAtMost(99).toString(),
+                    modifier = Modifier.clearAndSetSemantics {},
                     color = Color.White,
                     fontSize = 8.sp,
                     fontFamily = DlaFlowInter,
@@ -2094,26 +2070,13 @@ private fun NotificationsScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(colors.surfaceSubtle)
-                    .border(1.dp, colors.border, RoundedCornerShape(9.dp))
-                    .clickable { onBack() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Wróć",
-                    tint = colors.text,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            DlaFlowScreenHeader(colors, "Powiadomienia", "")
-        }
+        DlaFlowBackHeader(
+            colors = colors,
+            title = "Powiadomienia",
+            subtitle = "",
+            backContentDescription = "Wróć",
+            onBack = onBack,
+        )
         NotificationFilterTabs(colors, selectedFilter, onFilterChange)
         val visible = filterDashboardNotifications(notifications, selectedFilter)
         DlaFlowCard(colors, accent = visible.any { toneColorKey(it.tone) == "attention" }) {
@@ -2213,11 +2176,6 @@ private fun NotificationEmptyRow(
     subtitle: String = "Gdy pojawi się wiadomość albo problem, zobaczysz go tutaj.",
 ) {
     DlaFlowNotificationEmptyRow(colors, title, subtitle)
-}
-
-@Composable
-private fun SectionTitle(colors: DlaFlowComposeColors, title: String) {
-    DlaFlowScreenHeader(colors, title, "")
 }
 
 @Composable

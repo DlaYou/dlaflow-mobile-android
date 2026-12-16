@@ -508,8 +508,10 @@ internal class PhotoTasksStateHolder {
     }
 
     private fun PhotoTasksUiState.withUpsertedTask(task: ProductPhotoTask): PhotoTasksUiState {
-        val current = contentOrNull()
-        if (current == null) return copy(fallbackTask = task)
+        if (tasksState == DlaFlowUiState.Empty) {
+            return copy(tasksState = DlaFlowUiState.Content(listOf(task)))
+        }
+        val current = contentOrNull() ?: return copy(fallbackTask = task)
         val next = current.toMutableList()
         val index = next.indexOfFirst { it.id == task.id }
         if (index >= 0) next[index] = task else next.add(task)

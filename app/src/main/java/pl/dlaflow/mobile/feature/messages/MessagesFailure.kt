@@ -28,3 +28,9 @@ internal fun messagesSessionUnconfirmedMessage() = DlaFlowUiMessage(
     descriptionRes = R.string.mobile_error_offline_description,
     retryable = true,
 )
+
+internal fun messagesBulkReadPartialMessage() = DlaFlowUiMessage(
+    titleRes = R.string.messages_bulk_read_partial_title,
+    descriptionRes = R.string.messages_bulk_read_partial_description,
+    retryable = false,
+)

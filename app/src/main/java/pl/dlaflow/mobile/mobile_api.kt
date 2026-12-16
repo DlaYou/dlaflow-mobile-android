@@ -605,6 +605,8 @@ data class MobileMessageThreadDetail(
     val relatedOffer: MobileMessageRelatedOffer? = null,
 )
 
+data class MobileMessagesReadAllResult(val readCount: Int, val failedCount: Int, val readAt: String?, val unreadCount: Int)
+data class MobileMessagesReadAllOperation(val operationId: String, val status: String, val result: MobileMessagesReadAllResult? = null)
 
 data class MobileMessageOperation(
     val operationId: String,
@@ -875,6 +877,41 @@ class MobileApiClient(
             nextCursor = nextCursor,
             relatedOffer = parseMobileMessageRelatedOffer(data.optJSONObject("relatedOffer")),
         )
+    }
+
+    fun markAllMessagesRead(token: String, requestId: String): MobileMessagesReadAllOperation {
+        val safeRequestId = requestId.trim()
+        require(safeRequestId.length <= MOBILE_MESSAGE_REQUEST_ID_MAX_CHARS &&
+            runCatching { UUID.fromString(safeRequestId).toString().equals(safeRequestId, ignoreCase = true) }.getOrDefault(false)) {
+            "Message read-all request ID must be a valid UUID."
+        }
+        val data = postJson("/api/mobile/messages/read-all", JSONObject().put("requestId", safeRequestId), token).optJSONObject("data")
+            ?: invalidMobileMessageResponse()
+        if (data.opt("queued") != true) invalidMobileMessageResponse()
+        val operationId = strictMobileMessageString(data, "operationId", MOBILE_MESSAGE_ID_MAX_CHARS)
+        if (!isValidMobileMessageSyncId(operationId)) invalidMobileMessageResponse()
+        return MobileMessagesReadAllOperation(operationId, "queued")
+    }
+
+    fun getMessagesReadAllStatus(token: String, operationId: String): MobileMessagesReadAllOperation {
+        val safeOperationId = requireMobileMessageSyncId(operationId)
+        val data = getJson("/api/mobile/messages/read-all/${encodePathSegment(safeOperationId)}", token).optJSONObject("data")
+            ?: invalidMobileMessageResponse()
+        val status = strictMobileMessageString(data, "status", MOBILE_MESSAGE_TEXT_MAX_CHARS)
+        if (status !in setOf("queued", "running", "completed", "failed") || !data.has("result")) invalidMobileMessageResponse()
+        if (data.has("operationId") && data.opt("operationId") != safeOperationId) invalidMobileMessageResponse()
+        val rawResult = data.opt("result")
+        val result = if (rawResult == JSONObject.NULL) null else {
+            val resultData = rawResult as? JSONObject ?: invalidMobileMessageResponse()
+            MobileMessagesReadAllResult(
+                readCount = strictMobileMessageCount(resultData, "readCount"),
+                failedCount = strictMobileMessageCount(resultData, "failedCount"),
+                readAt = strictMobileMessageReadAt(resultData),
+                unreadCount = strictMobileMessageCount(resultData, "unreadCount"),
+            )
+        }
+        if ((status == "completed" && result == null) || (status in setOf("queued", "running") && result != null)) invalidMobileMessageResponse()
+        return MobileMessagesReadAllOperation(safeOperationId, status, result)
     }
 
     fun markMessageRead(token: String, threadId: String): MobileMessageOperation {
@@ -1471,7 +1508,7 @@ class MobileApiClient(
 
     private fun requireMobileMessageSyncId(value: String): String {
         val normalized = value.trim()
-        require(isValidMobileMessageSyncId(normalized)) { "Message thread ID must be valid and bounded." }
+        require(isValidMobileMessageSyncId(normalized)) { "Message operation ID must be valid and bounded." }
         return normalized
     }
 
@@ -1490,6 +1527,16 @@ class MobileApiClient(
         val value = strictMobileMessageString(data, "readAt", MOBILE_MESSAGE_TEXT_MAX_CHARS)
         if (runCatching { java.time.Instant.parse(value) }.isFailure) invalidMobileMessageResponse()
         return value
+    }
+
+    private fun strictMobileMessageCount(data: JSONObject, key: String): Int {
+        val number = when (val value = data.opt(key)) {
+            is Int -> value.toLong()
+            is Long -> value
+            else -> invalidMobileMessageResponse()
+        }
+        if (number !in 0L..Int.MAX_VALUE.toLong()) invalidMobileMessageResponse()
+        return number.toInt()
     }
 
     private fun invalidMobileMessageResponse(): Nothing = throw IllegalStateException("Invalid mobile message response.")

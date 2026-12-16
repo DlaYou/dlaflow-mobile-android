@@ -14,6 +14,8 @@ internal class MessagesStateHolder {
     private var listSyncGapCursor: String? = null
     private var listSyncAnchorIds = emptySet<String>()
     private var listSyncItems = emptyList<MessageListItem>()
+    private var unresolvedBulkRequestKey: String? = null
+    private var unresolvedBulkSessionKey: String? = null
     private var nextReadSnapshotOffset = 0
     private var nextListRequestId = 0L
     private var nextDetailRequestId = 0L
@@ -32,8 +34,9 @@ internal class MessagesStateHolder {
     private val seenReplyRequestIds = mutableSetOf<String>()
 
     fun beginListReset(sessionKey: String, query: MessagesQuery): MessagesListRequest {
+        val bulk = state.takeIf { it.isMarkingAllRead }
         invalidateDetail()
-        invalidateMutation()
+        if (bulk == null) invalidateMutation()
         inFlightListCursors.clear()
         consumedListCursors.clear()
         listSyncGapCursor = null
@@ -47,11 +50,14 @@ internal class MessagesStateHolder {
             listState = DlaFlowUiState.Loading,
             route = MessagesRoute.List,
             activeListRequestId = request.requestId,
+            isMarkingAllRead = bulk != null,
+            activeMutationRequestId = bulk?.activeMutationRequestId,
+            readAllOperationId = bulk?.readAllOperationId,
         )
         return request
     }
 
-    fun beginListRefresh(sessionKey: String): MessagesListRequest {
+    fun beginListRefresh(sessionKey: String, preserveMessage: Boolean = false): MessagesListRequest {
         listSyncGapCursor = null
         listSyncItems = emptyList()
         val content = state.listContentOrNull()
@@ -62,7 +68,7 @@ internal class MessagesStateHolder {
             isRefreshing = content != null,
             isLoadingMore = false,
             activeListRequestId = request.requestId,
-            transientMessage = null,
+            transientMessage = state.transientMessage.takeIf { preserveMessage },
             retryOperation = null,
         )
         return request
@@ -135,7 +141,13 @@ internal class MessagesStateHolder {
             inFlightListCursors -= it
             consumedListCursors += it
         }
-        finishList(DlaFlowUiState.Content(accepted))
+        finishList(
+            DlaFlowUiState.Content(accepted),
+            transientMessage = state.transientMessage.takeIf {
+                it == messagesBulkReadPartialMessage() || (request.mode == MessagesListLoadMode.SYNC && pendingBulkRetry() != null)
+            },
+            retryOperation = pendingBulkRetry().takeIf { request.mode == MessagesListLoadMode.SYNC },
+        )
         return true
     }
 
@@ -377,6 +389,16 @@ internal class MessagesStateHolder {
         return beginMutation(sessionKey, threadId, MessagesMutationKind.MARK_READ, null)
     }
 
+    fun beginMarkAllRead(sessionKey: String, requestId: String): MessagesMutationRequest? {
+        if (state.route != MessagesRoute.List || state.activeListRequestId != null) return null
+        val retainedKey = unresolvedBulkRequestKey.takeIf { unresolvedBulkSessionKey == sessionKey }
+        if (state.listContentOrNull()?.unreadCount?.let { it > 0 } != true && retainedKey == null && pendingBulkRetry() == null) return null
+        val request = beginMutation(sessionKey, "all", MessagesMutationKind.MARK_ALL_READ, retainedKey ?: requestId) ?: return null
+        unresolvedBulkRequestKey = request.requestIdempotencyKey
+        unresolvedBulkSessionKey = sessionKey
+        return request
+    }
+
     fun beginRefreshThread(sessionKey: String): MessagesMutationRequest? {
         val threadId = state.detailContentOrNull()?.id ?: return null
         return beginMutation(sessionKey, threadId, MessagesMutationKind.REFRESH_THREAD, null)
@@ -411,6 +433,34 @@ internal class MessagesStateHolder {
         return request
     }
 
+    fun acceptReadAllQueued(request: MessagesMutationRequest, operation: MessageReadAllOperation): Boolean {
+        if (!matches(request) || request.kind != MessagesMutationKind.MARK_ALL_READ) return false
+        unresolvedBulkRequestKey = null
+        unresolvedBulkSessionKey = null
+        state = state.copy(readAllOperationId = operation.operationId, isMarkingAllRead = true)
+        return true
+    }
+
+    fun beginReadAllResume(sessionKey: String, operationId: String): MessagesMutationRequest? {
+        val request = beginMutation(sessionKey, "all", MessagesMutationKind.MARK_ALL_READ, null) ?: return null
+        state = state.copy(readAllOperationId = operationId)
+        return request
+    }
+
+    fun acceptReadAllFailure(request: MessagesMutationRequest, message: DlaFlowUiMessage): Boolean {
+        if (!matches(request)) return false
+        val operationId = state.readAllOperationId
+        finishMutation()
+        state = state.copy(
+            readAllOperationId = operationId,
+            transientMessage = message,
+            retryOperation = operationId?.let { MessagesOperation.ReadAllStatus(it) },
+        )
+        return true
+    }
+
+    fun isCurrentReadAll(request: MessagesMutationRequest): Boolean = matches(request)
+
     fun acceptMutationSuccess(request: MessagesMutationRequest, operation: MessageOperation): Boolean {
         if (!matches(request)) return false
         val detail = state.detailContentOrNull()
@@ -420,6 +470,11 @@ internal class MessagesStateHolder {
                 inFlightListCursors.clear()
                 state = state.copy(activeListRequestId = null, isRefreshing = false, isLoadingMore = false)
                 updateReadState(request.threadId, operation.readAt)
+            }
+            MessagesMutationKind.MARK_ALL_READ -> {
+                unresolvedBulkRequestKey = null
+                unresolvedBulkSessionKey = null
+                if (operation.failedCount > 0) state = state.copy(transientMessage = messagesBulkReadPartialMessage())
             }
             MessagesMutationKind.REFRESH_THREAD -> Unit
             MessagesMutationKind.REPLY -> if (detail != null && request.requestIdempotencyKey != null) {
@@ -481,6 +536,7 @@ internal class MessagesStateHolder {
         pendingMutationUnauthorizedRequestId = request.requestId.takeIf { terminalMessage == null }
         state = state.copy(
             isMarkingRead = request.kind == MessagesMutationKind.MARK_READ && terminalMessage == null,
+            isMarkingAllRead = request.kind == MessagesMutationKind.MARK_ALL_READ && terminalMessage == null,
             isRefreshingThread = request.kind == MessagesMutationKind.REFRESH_THREAD && terminalMessage == null,
             isSendingReply = request.kind == MessagesMutationKind.REPLY && terminalMessage == null,
             activeMutationRequestId = null,
@@ -500,6 +556,8 @@ internal class MessagesStateHolder {
         pendingMutationUnauthorizedRequestId = null
         state = state.copy(
             isMarkingRead = false,
+            isMarkingAllRead = false,
+            readAllOperationId = null,
             isRefreshingThread = false,
             isSendingReply = false,
             activeMutationRequestId = null,
@@ -511,7 +569,7 @@ internal class MessagesStateHolder {
 
     fun closeDetail() {
         invalidateDetail()
-        invalidateMutation()
+        if (!state.isMarkingAllRead) invalidateMutation()
         state = state.copy(
             route = MessagesRoute.List,
             detailState = null,
@@ -523,6 +581,8 @@ internal class MessagesStateHolder {
     }
 
     fun reset() {
+        unresolvedBulkRequestKey = null
+        unresolvedBulkSessionKey = null
         activeListSessionKey = null
         activeDetailSessionKey = null
         activeMutationSessionKey = null
@@ -563,6 +623,7 @@ internal class MessagesStateHolder {
         pendingMutationUnauthorizedRequestId = null
         state = state.copy(
             isMarkingRead = kind == MessagesMutationKind.MARK_READ,
+            isMarkingAllRead = kind == MessagesMutationKind.MARK_ALL_READ,
             isRefreshingThread = kind == MessagesMutationKind.REFRESH_THREAD,
             isSendingReply = kind == MessagesMutationKind.REPLY,
             activeMutationRequestId = request.requestId,
@@ -578,7 +639,7 @@ internal class MessagesStateHolder {
             inFlightDetailCursors.clear()
             consumedDetailCursors.clear()
         }
-        invalidateMutation()
+        if (!state.isMarkingAllRead) invalidateMutation()
         val request = MessagesDetailRequest(++nextDetailRequestId, sessionKey, threadId, cursor, mode)
         activeDetailSessionKey = sessionKey
         activeDetailMode = mode
@@ -620,6 +681,10 @@ internal class MessagesStateHolder {
     private fun matches(request: MessagesMutationRequest): Boolean =
         state.activeMutationRequestId == request.requestId && activeMutationSessionKey == request.sessionKey
 
+    private fun pendingBulkRetry(): MessagesOperation? = state.retryOperation?.takeIf {
+        it is MessagesOperation.ReadAllStatus || (it is MessagesOperation.Mutation && it.kind == MessagesMutationKind.MARK_ALL_READ)
+    }
+
     private fun finishList(
         listState: DlaFlowUiState<MessagesContent>,
         transientMessage: DlaFlowUiMessage? = null,
@@ -659,6 +724,8 @@ internal class MessagesStateHolder {
         pendingMutationUnauthorizedRequestId = null
         state = state.copy(
             isMarkingRead = false,
+            isMarkingAllRead = false,
+            readAllOperationId = null,
             isRefreshingThread = false,
             isSendingReply = false,
             activeMutationRequestId = null,
@@ -681,6 +748,8 @@ internal class MessagesStateHolder {
         pendingMutationUnauthorizedRequestId = null
         state = state.copy(
             isMarkingRead = false,
+            isMarkingAllRead = false,
+            readAllOperationId = null,
             isRefreshingThread = false,
             isSendingReply = false,
             activeMutationRequestId = null,
@@ -752,6 +821,8 @@ internal class MessagesStateHolder {
             isRefreshing = false,
             isLoadingMore = false,
             isMarkingRead = false,
+            isMarkingAllRead = false,
+            readAllOperationId = null,
             isRefreshingThread = false,
             isSendingReply = false,
             activeListRequestId = null,

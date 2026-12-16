@@ -35,6 +35,18 @@ class NotificationLaunchIntentTest {
     }
 
     @Test
+    fun photoTaskNotificationsTargetThePhotoScreen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+        val listIntent = DlaFlowDeepLinks.photoTaskIntent(context)
+        assertTrue(listIntent.getBooleanExtra(DlaFlowDeepLinks.extraOpenPhotoTasks, false))
+
+        val taskIntent = DlaFlowDeepLinks.photoTaskIntent(context, "photo-task-42")
+        assertTrue(taskIntent.getBooleanExtra(DlaFlowDeepLinks.extraOpenPhotoTasks, false))
+        assertEquals("photo-task-42", taskIntent.getStringExtra(DlaFlowDeepLinks.extraFocusPhotoTaskId))
+    }
+
+    @Test
     fun genericNotificationIntentTargetsDashboard() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val intent = DlaFlowDeepLinks.dashboardIntent(context)

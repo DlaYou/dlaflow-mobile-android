@@ -180,6 +180,16 @@ class PhotoTasksStateHolderTest {
     }
 
     @Test
+    fun `dispatch adds the first active task after an empty refresh`() {
+        val holder = holderWithTasks()
+        val dispatch = holder.beginDispatch("session-a")!!
+        val task = photoTask("task-1")
+
+        assertEquals(task, holder.acceptDispatchSuccess(dispatch, task))
+        assertEquals(listOf(task), holder.state.orderedTasks())
+    }
+
+    @Test
     fun `dispatch is deduplicated and reset starts a new session epoch`() {
         val holder = PhotoTasksStateHolder()
         val first = holder.beginDispatch("session-a")!!

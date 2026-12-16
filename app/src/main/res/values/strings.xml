@@ -126,6 +126,9 @@
     <string name="dashboard_refreshing_title">Odświeżanie danych...</string>
     <string name="dashboard_refreshing_description">Pobieramy najnowsze informacje</string>
     <string name="dashboard_retry">Ponów</string>
+    <string name="products_photo_tasks_title">Zdjęcia z telefonu</string>
+    <string name="products_photo_tasks_empty">Brak zadań zdjęciowych.</string>
+    <string name="products_photo_tasks_back">Wróć ze zdjęć z telefonu</string>
     <string name="orders_title">Zamówienia</string>
     <string name="orders_refresh">Odśwież</string>
     <string name="orders_open_trash">Otwórz kosz zamówień</string>
@@ -176,6 +179,13 @@
     <string name="orders_label_order_status">Status zamówienia</string>
     <string name="orders_label_customer_name">Nazwa</string>
     <string name="orders_label_product_image">Zdjęcie produktu: %1$s</string>
+    <string name="orders_open_product_photo">Otwórz zdjęcie produktu: %1$s</string>
+    <string name="orders_product_photo_preview">Podgląd zdjęcia</string>
+    <string name="orders_product_photo_close">Zamknij podgląd zdjęcia</string>
+    <string name="orders_product_photo_zoom_in">Powiększ zdjęcie</string>
+    <string name="orders_product_photo_zoom_out">Pomniejsz zdjęcie</string>
+    <string name="orders_product_photo_loading">Ładowanie zdjęcia</string>
+    <string name="orders_product_photo_failed">Nie udało się wczytać zdjęcia.</string>
     <string name="orders_value_variant">Wariant: %1$s</string>
     <string name="orders_label_tracking">Numer przesyłki</string>
     <string name="orders_value_tracking_missing">Brak numeru przesyłki</string>
@@ -196,6 +206,7 @@
     <string name="orders_label_payment_method">Metoda</string>
     <string name="orders_label_paid">Zapłacono</string>
     <string name="orders_label_delivery_method">Metoda</string>
+    <string name="orders_label_carrier">Przewoźnik</string>
     <string name="orders_value_missing">Brak</string>
     <string name="orders_value_check">Do sprawdzenia</string>
     <string name="orders_value_delivery">Dostawa</string>
@@ -221,9 +232,9 @@
     <string name="orders_status_check">Do sprawdzenia</string>
     <string name="orders_value_products_short">%1$d prod.</string>
     <string name="orders_products_more">+%1$d więcej</string>
-    <string name="orders_value_messages_short">%1$d wiad.</string>
-    <string name="orders_value_shipments_short">%1$d pacz.</string>
-    <string name="orders_value_documents_short">%1$d dok.</string>
+    <string name="orders_value_message_count">Wiadomości %1$d</string>
+    <string name="orders_value_shipment_count">Przesyłki %1$d</string>
+    <string name="orders_value_document_count">Dokumenty %1$d</string>
     <string name="orders_value_details">Szczegóły</string>
     <string name="orders_value_no_address">Brak adresu</string>
     <string name="orders_time_now">teraz</string>
@@ -354,4 +365,8 @@
     <string name="settings_host_overlay_settings_open_failed">Nie udało się otworzyć ustawień wyświetlania nad aplikacjami.</string>
     <string name="settings_host_app_settings_open_failed">Nie udało się otworzyć ustawień aplikacji.</string>
     <string name="settings_host_system_settings_fallback_opened">Otworzyłem ustawienia aplikacji. Wybierz odpowiednią zgodę.</string>
+    <string name="messages_more_actions">Więcej opcji wiadomości</string>
+    <string name="messages_mark_all_read">Oznacz wszystkie jako przeczytane</string>
+    <string name="messages_bulk_read_partial_title">Część wiadomości pozostała nieprzeczytana</string>
+    <string name="messages_bulk_read_partial_description">Nie wszystkie skrzynki potwierdziły odczyt. Spróbuj ponownie później.</string>
 </resources>

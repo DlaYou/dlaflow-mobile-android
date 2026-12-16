@@ -76,6 +76,7 @@ internal data class MessageOperation(
     val duplicate: Boolean,
     val status: String,
     val readAt: String? = null,
+    val failedCount: Int = 0,
 )
 
 internal data class MessageThreadDetail(
@@ -135,6 +136,8 @@ internal data class MessageCustomerContext(
     val activeConversationCount: Int,
 )
 
+internal data class MessageReadAllResult(val readCount: Int, val failedCount: Int, val readAt: String?, val unreadCount: Int)
+internal data class MessageReadAllOperation(val operationId: String, val status: String, val result: MessageReadAllResult? = null)
 internal data class MessageReadSnapshot(val id: String, val readAt: String?, val status: String)
 
 internal data class MessagesContent(
@@ -164,7 +167,9 @@ internal data class MessagesUiState(
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val isMarkingRead: Boolean = false,
+    val isMarkingAllRead: Boolean = false,
     val autoSyncPaused: Boolean = false,
+    val readAllOperationId: String? = null,
     val syncGapCursor: String? = null,
     val isRefreshingThread: Boolean = false,
     val isSendingReply: Boolean = false,
@@ -203,7 +208,7 @@ internal enum class MessagesListLoadMode { RESET, REFRESH, LOAD_MORE, SYNC }
 
 internal enum class MessagesDetailLoadMode { INITIAL, REFRESH, LOAD_MORE, SYNC }
 
-internal enum class MessagesMutationKind { MARK_READ, REFRESH_THREAD, REPLY }
+internal enum class MessagesMutationKind { MARK_READ, MARK_ALL_READ, REFRESH_THREAD, REPLY }
 
 internal data class MessagesListRequest(
     val requestId: Long,
@@ -240,6 +245,7 @@ internal sealed interface MessagesAction {
     data class OpenThread(val threadId: String) : MessagesAction
     data object CloseDetail : MessagesAction
     data object SyncVisible : MessagesAction
+    data object MarkAllRead : MessagesAction
     data object MarkThreadRead : MessagesAction
     data object RefreshThread : MessagesAction
     data class SendReply(val body: String, val requestId: String) : MessagesAction
@@ -256,6 +262,7 @@ internal sealed interface MessagesEffect {
 internal sealed interface MessagesOperation {
     data class ListReset(val query: MessagesQuery) : MessagesOperation
     data object ListRefresh : MessagesOperation
+    data class ReadAllStatus(val operationId: String) : MessagesOperation
     data object LoadMore : MessagesOperation
     data class Detail(val threadId: String, val mode: MessagesDetailLoadMode) : MessagesOperation
     data class Mutation(val kind: MessagesMutationKind, val threadId: String, val body: String? = null, val requestId: String? = null) : MessagesOperation

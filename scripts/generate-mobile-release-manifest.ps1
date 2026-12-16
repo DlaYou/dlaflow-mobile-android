@@ -317,9 +317,9 @@ $manifest = [ordered] @{
   minSupportedVersionCode = $MinSupportedVersionCode
   releaseTitle = $ReleaseTitle
   releaseNotes = @(
-    "Zamówienia: przyciski kategorii z licznikami w jednym przewijanym rzędzie i duże zdjęcia produktów.",
-    "Ustawienia mają prostszy układ, a aplikacja pokazuje etapy uruchamiania.",
-    "Wiadomości aktualizują się w tle podczas przeglądania skrzynki."
+    "W Produktach ikona aparatu pokazuje liczbę zadań i otwiera ekran Zdjęcia z telefonu.",
+    "W Zamówieniach możesz powiększyć zdjęcie produktu. Karty pokazują przewoźnika, liczniki i aktualne terminy wysyłki.",
+    "W menu Wiadomości możesz oznaczyć wszystkie rozmowy jako przeczytane."
   )
   releasedAt = (Get-Date).ToUniversalTime().ToString("o")
   sha256 = $sha256

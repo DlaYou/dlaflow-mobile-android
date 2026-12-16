@@ -30,7 +30,7 @@ class MobileDataRefreshSourceBoundaryTest {
         assertTrue(screen.contains("PullToRefreshBox("))
         assertTrue(screen.contains("onRefresh = onRefreshCurrentTab"))
         assertTrue(screen.contains("val contentScrollState = rememberScrollState()"))
-        assertTrue(screen.contains(".verticalScroll(if (mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS) reportsScrollState else contentScrollState)"))
+        assertTrue(screen.contains(".verticalScroll(if (mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) contentScrollState else overlayScrollState)"))
         assertTrue(screen.contains("snapshotFlow { contentScrollState.value to contentScrollState.isScrollInProgress }"))
         assertTrue(screen.contains("val latestMessagesState = rememberUpdatedState(messagesState)"))
         assertTrue(screen.contains("latestMessagesState.value"))

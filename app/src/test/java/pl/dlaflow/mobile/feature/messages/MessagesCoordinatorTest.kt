@@ -169,6 +169,22 @@ class MessagesCoordinatorTest {
     }
 
     @Test
+    fun `bulk read uses one server operation and reloads canonical unread state`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"), item("two"))
+        h.coordinator.open("session-a")
+        h.runAll()
+        h.gateway.pages += page(item("two"))
+        assertTrue(h.coordinator.markAllRead("session-a"))
+        assertFalse(h.coordinator.markAllRead("session-a"))
+        h.runAll()
+        assertEquals(1, h.gateway.readAllCalls)
+        assertTrue(h.gateway.readThreads.isEmpty())
+        assertEquals(listOf("two"), h.holder.state.listContentOrNull()!!.items.map { it.id })
+        assertFalse(h.holder.state.isMarkingAllRead)
+    }
+
+    @Test
     fun `silent updates keep loaded pages and use GET without provider refresh`() {
         val h = Harness()
         h.gateway.pages += page(item("one"), item("older")).copy(nextCursor = "next")
@@ -252,6 +268,30 @@ class MessagesCoordinatorTest {
     }
 
     @Test
+    fun `queued bulk read polls status and never resubmits the operation`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"))
+        h.coordinator.open("session-a")
+        h.runAll()
+        h.gateway.readAllOperations += MessageReadAllOperation("bulk", "queued")
+        h.gateway.readAllOperations += MessageReadAllOperation("bulk", "running")
+        h.gateway.readAllOperations += MessageReadAllOperation("bulk", "completed", MessageReadAllResult(0, 1, "read", 1))
+        h.gateway.pages += page(item("one"))
+        assertTrue(h.coordinator.markAllRead("session-a"))
+        h.runAll()
+        assertTrue(h.holder.state.isMarkingAllRead)
+        h.delayed.removeFirst().invoke()
+        h.runAll()
+        h.delayed.removeFirst().invoke()
+        h.runAll()
+        assertEquals(1, h.gateway.readAllCalls)
+        assertEquals(2, h.gateway.readAllStatusCalls)
+        assertEquals(1, h.holder.state.listContentOrNull()!!.unreadCount)
+        assertEquals(messagesBulkReadPartialMessage(), h.holder.state.transientMessage)
+        assertFalse(h.holder.state.isMarkingAllRead)
+    }
+
+    @Test
     fun `known read states remove a remotely read thread outside the first page`() {
         val h = Harness()
         h.gateway.pages += page(item("one"), item("older")).copy(nextCursor = "next")
@@ -277,6 +317,27 @@ class MessagesCoordinatorTest {
         h.runAll()
         assertEquals(listOf("old", "middle", "newest"), h.holder.state.detailContentOrNull()!!.messages.map { it.id })
         assertEquals("old-cursor", h.holder.state.detailContentOrNull()!!.nextCursor)
+    }
+
+    @Test
+    fun `read all status retry resumes GET after offline and never repeats POST`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"))
+        h.coordinator.open("session-a")
+        h.runAll()
+        h.gateway.readAllOperations += MessageReadAllOperation("bulk", "queued")
+        h.coordinator.markAllRead("session-a")
+        h.runAll()
+        h.gateway.mutationFailures += UnknownHostException()
+        h.delayed.removeFirst().invoke()
+        h.runAll()
+        assertEquals(MessagesOperation.ReadAllStatus("bulk"), h.holder.state.retryOperation)
+        h.gateway.readAllOperations += MessageReadAllOperation("bulk", "completed", MessageReadAllResult(1, 0, "read", 0))
+        h.gateway.pages += page()
+        h.coordinator.retry("session-a", h.holder.state.retryOperation!!)
+        h.runAll()
+        assertEquals(1, h.gateway.readAllCalls)
+        assertEquals(0, h.holder.state.listContentOrNull()!!.unreadCount)
     }
 
     @Test
@@ -310,18 +371,89 @@ class MessagesCoordinatorTest {
         }
     }
 
+    @Test
+    fun `silent list success preserves ambiguous bulk POST retry identity`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"))
+        h.coordinator.open("session-a")
+        h.runAll()
+        h.gateway.mutationFailures += UnknownHostException()
+        h.coordinator.markAllRead("session-a", requestId = "original-bulk")
+        h.runAll()
+        val retry = h.holder.state.retryOperation
+        val message = h.holder.state.transientMessage
+        h.gateway.pages += page(item("one").copy(readAt = "read", status = "read"))
+        h.coordinator.syncVisible("session-a")
+        h.runAll()
+        assertEquals(retry, h.holder.state.retryOperation)
+        assertEquals(message, h.holder.state.transientMessage)
+        h.gateway.pages += page()
+        h.coordinator.markAllRead("session-a", requestId = "replacement-bulk")
+        h.runAll()
+        assertEquals(listOf("original-bulk", "original-bulk"), h.gateway.readAllRequestIds)
+    }
+
+    @Test
+    fun `unresolved bulk key survives refresh pagination and filter changes`() {
+        val operations: List<(Harness) -> Unit> = listOf(
+            { it.coordinator.refresh("session-a") },
+            { it.coordinator.loadMore("session-a") },
+            { it.coordinator.open("session-a", MessagesQuery(filter = MessagesFilter.UNREAD)) },
+        )
+        for (operation in operations) {
+            val h = Harness()
+            h.gateway.pages += page(item("one")).copy(nextCursor = "older")
+            h.coordinator.open("session-a")
+            h.runAll()
+            h.gateway.mutationFailures += UnknownHostException()
+            h.coordinator.markAllRead("session-a", requestId = "original-bulk")
+            h.runAll()
+            h.gateway.pages += page(item("two"))
+            operation(h)
+            h.runAll()
+            h.gateway.pages += page()
+            assertTrue(h.coordinator.markAllRead("session-a", requestId = "replacement-bulk"))
+            h.runAll()
+            assertEquals(listOf("original-bulk", "original-bulk"), h.gateway.readAllRequestIds)
+        }
+    }
+
+    @Test
+    fun `accepted bulk operation and session reset release unresolved request key`() {
+        val h = Harness()
+        h.gateway.pages += page(item("one"))
+        h.coordinator.open("session-a")
+        h.runAll()
+        h.gateway.pages += page(item("two"))
+        h.coordinator.markAllRead("session-a", requestId = "accepted-bulk")
+        h.runAll()
+        h.gateway.mutationFailures += UnknownHostException()
+        h.coordinator.markAllRead("session-a", requestId = "unresolved-bulk")
+        h.runAll()
+        h.coordinator.reset()
+        h.gateway.pages += page(item("three"))
+        h.coordinator.open("session-b")
+        h.runAll()
+        h.gateway.pages += page()
+        h.coordinator.markAllRead("session-b", requestId = "new-session-bulk")
+        h.runAll()
+        assertEquals(listOf("accepted-bulk", "unresolved-bulk", "new-session-bulk"), h.gateway.readAllRequestIds)
+    }
+
     private class Harness(private val sessionValid: Boolean = true) {
         var visible = true
         val holder = MessagesStateHolder()
         val gateway = FakeGateway()
         private val work = ArrayDeque<() -> Unit>()
         private val main = ArrayDeque<() -> Unit>()
+        val delayed = ArrayDeque<() -> Unit>()
         val unauthorizedFlags = mutableListOf<Boolean>()
         val coordinator = MessagesCoordinator(
             stateHolder = holder,
             gateway = gateway,
             executor = Executor { command -> work.addLast { command.run() } },
             postToMain = { main.addLast(it) },
+            scheduleReadAllPoll = { delayed.addLast(it) },
             isVisible = { visible },
             onUnauthorized = { _, _, allowRetry, onSessionValid, onSessionUnconfirmed ->
                 unauthorizedFlags += allowRetry
@@ -349,6 +481,10 @@ class MessagesCoordinatorTest {
         val detailThreadIds = mutableListOf<String>()
         val detailCursors = mutableListOf<String?>()
         val listCursors = mutableListOf<String?>()
+        val readAllRequestIds = mutableListOf<String>()
+        val readAllOperations = ArrayDeque<MessageReadAllOperation>()
+        var readAllStatusCalls = 0
+        var readAllCalls = 0
         var listCalls = 0
         var detailCalls = 0
 
@@ -365,6 +501,19 @@ class MessagesCoordinatorTest {
             detailCursors += cursor
             if (detailFailures.isNotEmpty()) throw detailFailures.removeFirst()
             return details.removeFirst()
+        }
+
+        override fun markAllRead(token: String, requestId: String): MessageReadAllOperation {
+            readAllCalls += 1
+            readAllRequestIds += requestId
+            if (mutationFailures.isNotEmpty()) throw mutationFailures.removeFirst()
+            return readAllOperations.pollFirst() ?: MessageReadAllOperation("all", "completed", MessageReadAllResult(1, 0, "read", 0))
+        }
+
+        override fun readAllStatus(token: String, operationId: String): MessageReadAllOperation {
+            readAllStatusCalls += 1
+            if (mutationFailures.isNotEmpty()) throw mutationFailures.removeFirst()
+            return readAllOperations.removeFirst()
         }
 
         override fun markRead(token: String, threadId: String): MessageOperation {

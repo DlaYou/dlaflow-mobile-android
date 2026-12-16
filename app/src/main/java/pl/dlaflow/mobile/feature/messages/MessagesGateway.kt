@@ -1,10 +1,13 @@
 package pl.dlaflow.mobile.feature.messages
 
 import pl.dlaflow.mobile.MobileApiClient
+import pl.dlaflow.mobile.MobileMessagesReadAllOperation
 
 internal interface MessagesGateway {
     fun loadPage(token: String, query: MessagesQuery, cursor: String?, knownThreadIds: List<String> = emptyList()): MessagesContent
     fun loadDetail(token: String, threadId: String, cursor: String?): MessageThreadDetail
+    fun markAllRead(token: String, requestId: String): MessageReadAllOperation
+    fun readAllStatus(token: String, operationId: String): MessageReadAllOperation
     fun markRead(token: String, threadId: String): MessageOperation
     fun refreshThread(token: String, threadId: String): MessageOperation
     fun reply(token: String, threadId: String, body: String, requestId: String): MessageOperation
@@ -40,6 +43,12 @@ internal class MobileApiMessagesGateway(
         return detail.copy(relatedOrder = relatedOrder)
     }
 
+    override fun markAllRead(token: String, requestId: String): MessageReadAllOperation =
+        clientProvider().markAllMessagesRead(token, requestId).toMessageReadAllOperation()
+
+    override fun readAllStatus(token: String, operationId: String): MessageReadAllOperation =
+        clientProvider().getMessagesReadAllStatus(token, operationId).toMessageReadAllOperation()
+
     override fun markRead(token: String, threadId: String): MessageOperation =
         clientProvider().markMessageRead(token, threadId).toMessageOperation()
 
@@ -49,3 +58,9 @@ internal class MobileApiMessagesGateway(
     override fun reply(token: String, threadId: String, body: String, requestId: String): MessageOperation =
         clientProvider().replyToMessageThread(token, threadId, body, requestId).toMessageOperation()
 }
+
+private fun MobileMessagesReadAllOperation.toMessageReadAllOperation() = MessageReadAllOperation(
+    operationId = operationId,
+    status = status,
+    result = result?.let { MessageReadAllResult(it.readCount, it.failedCount, it.readAt, it.unreadCount) },
+)
