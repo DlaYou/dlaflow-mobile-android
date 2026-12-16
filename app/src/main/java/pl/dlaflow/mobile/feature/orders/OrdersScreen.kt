@@ -657,7 +657,7 @@ internal fun ordersDeadlinePresentation(
         .atZone(zone)
         .format(DateTimeFormatter.ofPattern("dd.MM, HH:mm", Locale("pl", "PL")))
     return when {
-        remainingMinutes < 0 -> OrdersDeadlinePresentation(OrdersDeadlineKind.OVERDUE, null, exact)
+        deadline.isBefore(now) -> OrdersDeadlinePresentation(OrdersDeadlineKind.OVERDUE, null, exact)
         remainingMinutes < 60 -> OrdersDeadlinePresentation(OrdersDeadlineKind.MINUTES, remainingMinutes, exact)
         remainingMinutes < 24 * 60 -> OrdersDeadlinePresentation(OrdersDeadlineKind.HOURS, remainingMinutes / 60, exact)
         else -> OrdersDeadlinePresentation(OrdersDeadlineKind.DAYS, remainingMinutes / (24 * 60), exact)

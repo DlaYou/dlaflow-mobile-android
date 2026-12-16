@@ -2,7 +2,10 @@ package pl.dlaflow.mobile.feature.orders
 
 import java.time.ZoneId
 
-private val cancelledOrderStatuses = setOf("anulowane", "anulowano", "cancelled", "canceled")
+private val finishedOrderStatuses = setOf(
+    "wysłane", "dostarczone", "dostarczono", "dostarczona", "zakończone", "zakonczone",
+    "zwrócone", "anulowane", "anulowano", "cancelled", "canceled",
+)
 
 internal enum class OrdersShipmentTimingKind {
     DEADLINE,
@@ -42,7 +45,7 @@ internal fun ordersShipmentTimingPresentation(
         )
     }
 
-    if (orderStatus.trim().lowercase() in cancelledOrderStatuses) {
+    if (stage == "cancelled" || orderStatus.trim().lowercase() in finishedOrderStatuses) {
         return null
     }
 
