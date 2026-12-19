@@ -55,6 +55,24 @@ class MobileProductsStateTest {
     }
 
     @Test
+    fun `sorted products retain search and filter while requesting the next offset`() {
+        val query = buildMobileProductsQuery("Kubek +", MobileProductFilter.LOW_STOCK, "20", MobileProductSort.PRICE_DESC)
+
+        assertEquals("limit=20&countMode=exact&sort=price&direction=desc&search=Kubek+%2B&stockState=low-stock&offset=20", query)
+    }
+
+    @Test
+    fun `sorted catalog continuation is based on the exact total`() {
+        val sort = MobileProductSort.NAME_ASC
+
+        assertEquals("20", nextMobileProductsPage(sort, null, 20, 42, "product-20"))
+        assertEquals("40", nextMobileProductsPage(sort, "20", 20, 42, null))
+        assertEquals(null, nextMobileProductsPage(sort, "40", 2, 42, "product-42"))
+        assertEquals(null, nextMobileProductsPage(sort, "40", 0, 42, null))
+        assertEquals("product-20", nextMobileProductsPage(MobileProductSort.DEFAULT, null, 20, 21, "product-20"))
+    }
+
+    @Test
     fun `cursor normalizer rejects blank and JSON null values`() {
         assertEquals(null, normalizeMobileProductsCursor(null))
         assertEquals(null, normalizeMobileProductsCursor(""))

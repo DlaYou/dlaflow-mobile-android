@@ -6,12 +6,32 @@ import java.util.Locale
 const val MOBILE_PRODUCT_QUICK_EDIT_MAX_PRICE = 10_000_000.0
 const val MOBILE_PRODUCT_QUICK_EDIT_MAX_STOCK = 10_000_000
 
-fun buildMobileProductsQuery(search: String, filter: MobileProductFilter, cursor: String? = null): String {
+private const val MOBILE_PRODUCTS_PAGE_SIZE = 20
+
+enum class MobileProductSort(val orderBy: String, val direction: String, val label: String) {
+    DEFAULT("id", "asc", "Domyślnie"),
+    NAME_ASC("name", "asc", "Nazwa A–Z"),
+    NAME_DESC("name", "desc", "Nazwa Z–A"),
+    PRICE_ASC("price", "asc", "Cena od najniższej"),
+    PRICE_DESC("price", "desc", "Cena od najwyższej"),
+    STOCK_ASC("stock", "asc", "Stan od najniższego"),
+    STOCK_DESC("stock", "desc", "Stan od najwyższego");
+
+    val usesIdCursor get() = orderBy == "id"
+    val canChangeAfterQuickEdit get() = orderBy == "price" || orderBy == "stock"
+}
+
+fun buildMobileProductsQuery(
+    search: String,
+    filter: MobileProductFilter,
+    cursor: String? = null,
+    sort: MobileProductSort = MobileProductSort.DEFAULT,
+): String {
     val params = mutableListOf(
-        "limit" to "20",
-        "countMode" to "window",
-        "sort" to "id",
-        "direction" to "asc",
+        "limit" to MOBILE_PRODUCTS_PAGE_SIZE.toString(),
+        "countMode" to if (sort.usesIdCursor) "window" else "exact",
+        "sort" to sort.orderBy,
+        "direction" to sort.direction,
     )
     val trimmedSearch = search.trim()
     if (trimmedSearch.isNotBlank()) {
@@ -23,13 +43,31 @@ fun buildMobileProductsQuery(search: String, filter: MobileProductFilter, cursor
         MobileProductFilter.NO_IMAGE -> params.add("noImage" to "true")
         MobileProductFilter.HAS_VARIANTS -> params.add("hasVariants" to "true")
     }
-    val trimmedCursor = cursor?.trim().orEmpty()
-    if (trimmedCursor.isNotBlank()) {
-        params.add("cursor" to trimmedCursor)
+    if (sort.usesIdCursor) {
+        cursor?.trim()?.takeIf { it.isNotBlank() }?.let { params.add("cursor" to it) }
+    } else {
+        val offset = mobileProductsOffset(cursor)
+        if (offset > 0) params.add("offset" to offset.toString())
     }
 
     return params.joinToString("&") { (key, value) -> "$key=${encodeQueryValue(value)}" }
 }
+
+internal fun nextMobileProductsPage(
+    sort: MobileProductSort,
+    currentPage: String?,
+    itemCount: Int,
+    total: Int,
+    serverCursor: String?,
+): String? {
+    if (sort.usesIdCursor) return normalizeMobileProductsCursor(serverCursor)
+
+    val offset = mobileProductsOffset(currentPage)
+    return if (itemCount > 0 && itemCount < total - offset) (offset + itemCount).toString() else null
+}
+
+private fun mobileProductsOffset(page: String?): Int =
+    page?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
 data class MobileProductEditDecision(
     val allowed: Boolean,

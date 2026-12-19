@@ -292,6 +292,7 @@ class MainActivity : ComponentActivity() {
     private var mobileProductsLoadingMore by mutableStateOf(false)
     private var mobileProductsSearch by mutableStateOf("")
     private var mobileProductsFilter by mutableStateOf(MobileProductFilter.ALL)
+    private var mobileProductsSort by mutableStateOf(MobileProductSort.DEFAULT)
     private var mobileProductVariants by mutableStateOf<Map<String, List<MobileProductVariant>>>(emptyMap())
     private var mobileProductVariantsLoading by mutableStateOf<Set<String>>(emptySet())
     private var mobileProductsReadOnly by mutableStateOf(false)
@@ -766,6 +767,7 @@ class MainActivity : ComponentActivity() {
                     mobileProductsLoadingMore = mobileProductsLoadingMore,
                     mobileProductsSearch = mobileProductsSearch,
                     mobileProductsFilter = mobileProductsFilter,
+                    mobileProductsSort = mobileProductsSort,
                     mobileProductVariants = mobileProductVariants,
                     mobileProductVariantsLoading = mobileProductVariantsLoading,
                     mobileProductsReadOnly = mobileProductsReadOnly,
@@ -816,6 +818,7 @@ class MainActivity : ComponentActivity() {
                             handleProductsAction(ProductsAction.FilterChanged(it.toFeatureProductsFilter()))
                         }
                     },
+                    onProductsSortChange = { handleProductsAction(ProductsAction.SortChanged(it)) },
                     onLoadMoreProducts = { handleProductsAction(ProductsAction.LoadMore) },
                     onToggleProductVariants = { productId -> handleProductsAction(ProductsAction.ToggleVariants(productId)) },
                     onQuickEditProduct = { product, field, value ->
@@ -2735,6 +2738,7 @@ class MainActivity : ComponentActivity() {
         mobileProductsLoading = featureState.isRefreshing ||
             (featureState.activeListRequestId != null && content == null)
         mobileProductsSearch = featureState.query.search
+        mobileProductsSort = featureState.query.sort
         mobileProductsFilter = when (featureState.query.filter) {
             pl.dlaflow.mobile.feature.products.ProductsFilter.ALL -> MobileProductFilter.ALL
             pl.dlaflow.mobile.feature.products.ProductsFilter.LOW_STOCK -> MobileProductFilter.LOW_STOCK
@@ -3010,6 +3014,7 @@ class MainActivity : ComponentActivity() {
         clearMobileProductsData(invalidateCallbacks = true)
         mobileProductsSearch = ""
         mobileProductsFilter = MobileProductFilter.ALL
+        mobileProductsSort = MobileProductSort.DEFAULT
         mobileProductsReadOnly = false
         mobileProductsNoAccess = false
     }

@@ -85,6 +85,8 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -128,6 +130,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -337,6 +340,7 @@ internal fun MobileAssistantScreen(
     mobileProductsLoadingMore: Boolean = false,
     mobileProductsSearch: String = "",
     mobileProductsFilter: MobileProductFilter = MobileProductFilter.ALL,
+    mobileProductsSort: MobileProductSort = MobileProductSort.DEFAULT,
     mobileProductVariants: Map<String, List<MobileProductVariant>> = emptyMap(),
     mobileProductVariantsLoading: Set<String> = emptySet(),
     mobileProductsReadOnly: Boolean = false,
@@ -361,6 +365,7 @@ internal fun MobileAssistantScreen(
     onOrdersAction: (OrdersAction) -> Unit = {},
     onProductsSearchChange: (String) -> Unit = {},
     onProductsFilterChange: (MobileProductFilter) -> Unit = {},
+    onProductsSortChange: (MobileProductSort) -> Unit = {},
     onLoadMoreProducts: () -> Unit = {},
     onToggleProductVariants: (String) -> Unit = {},
     onQuickEditProduct: (MobileProduct, MobileProductQuickEditField, Double) -> Unit = { _, _, _ -> },
@@ -527,6 +532,7 @@ internal fun MobileAssistantScreen(
                             mobileProductsLoadingMore = mobileProductsLoadingMore,
                             mobileProductsSearch = mobileProductsSearch,
                             mobileProductsFilter = mobileProductsFilter,
+                            mobileProductsSort = mobileProductsSort,
                             mobileProductVariants = mobileProductVariants,
                             mobileProductVariantsLoading = mobileProductVariantsLoading,
                             mobileProductsReadOnly = mobileProductsReadOnly,
@@ -548,6 +554,7 @@ internal fun MobileAssistantScreen(
                             onOrdersAction = onOrdersAction,
                             onProductsSearchChange = onProductsSearchChange,
                             onProductsFilterChange = onProductsFilterChange,
+                            onProductsSortChange = onProductsSortChange,
                             onLoadMoreProducts = onLoadMoreProducts,
                             onToggleProductVariants = onToggleProductVariants,
                             onQuickEditProduct = onQuickEditProduct,
@@ -629,6 +636,7 @@ private fun AssistantContent(
     mobileProductsLoadingMore: Boolean,
     mobileProductsSearch: String,
     mobileProductsFilter: MobileProductFilter,
+    mobileProductsSort: MobileProductSort,
     mobileProductVariants: Map<String, List<MobileProductVariant>>,
     mobileProductVariantsLoading: Set<String>,
     mobileProductsReadOnly: Boolean,
@@ -650,6 +658,7 @@ private fun AssistantContent(
     onRefreshCurrentTab: () -> Unit,
     onProductsSearchChange: (String) -> Unit,
     onProductsFilterChange: (MobileProductFilter) -> Unit,
+    onProductsSortChange: (MobileProductSort) -> Unit,
     onLoadMoreProducts: () -> Unit,
     onToggleProductVariants: (String) -> Unit,
     onQuickEditProduct: (MobileProduct, MobileProductQuickEditField, Double) -> Unit,
@@ -855,6 +864,7 @@ private fun AssistantContent(
                         mobileProductsLoadingMore = mobileProductsLoadingMore,
                         mobileProductsSearch = mobileProductsSearch,
                         mobileProductsFilter = mobileProductsFilter,
+                        mobileProductsSort = mobileProductsSort,
                         mobileProductVariants = mobileProductVariants,
                         mobileProductVariantsLoading = mobileProductVariantsLoading,
                         mobileProductsReadOnly = mobileProductsReadOnly,
@@ -862,6 +872,7 @@ private fun AssistantContent(
                         onRefresh = onRefreshCurrentTab,
                         onProductsSearchChange = onProductsSearchChange,
                         onProductsFilterChange = onProductsFilterChange,
+                        onProductsSortChange = onProductsSortChange,
                         onLoadMoreProducts = onLoadMoreProducts,
                         onToggleProductVariants = onToggleProductVariants,
                         onQuickEditProduct = onQuickEditProduct,
@@ -918,6 +929,7 @@ internal fun ProductsTab(
     mobileProductsLoadingMore: Boolean,
     mobileProductsSearch: String,
     mobileProductsFilter: MobileProductFilter,
+    mobileProductsSort: MobileProductSort,
     mobileProductVariants: Map<String, List<MobileProductVariant>>,
     mobileProductVariantsLoading: Set<String>,
     mobileProductsReadOnly: Boolean,
@@ -925,6 +937,7 @@ internal fun ProductsTab(
     onRefresh: () -> Unit,
     onProductsSearchChange: (String) -> Unit,
     onProductsFilterChange: (MobileProductFilter) -> Unit,
+    onProductsSortChange: (MobileProductSort) -> Unit,
     onLoadMoreProducts: () -> Unit,
     onToggleProductVariants: (String) -> Unit,
     onQuickEditProduct: (MobileProduct, MobileProductQuickEditField, Double) -> Unit,
@@ -937,10 +950,13 @@ internal fun ProductsTab(
         refreshing = mobileProductsLoading || mobileProductsLoadingMore,
         onRefresh = onRefresh,
     )
-    ProductSearchField(
+    ProductSearchControls(
         colors = colors,
-        value = mobileProductsSearch,
-        onValueChange = onProductsSearchChange,
+        search = mobileProductsSearch,
+        sort = mobileProductsSort,
+        onSearchChange = onProductsSearchChange,
+        onSortChange = onProductsSortChange,
+        canSort = !mobileProductsNoAccess,
     )
     ProductFilterChips(
         colors = colors,
@@ -1007,17 +1023,58 @@ internal fun ProductsTab(
 }
 
 @Composable
-private fun ProductSearchField(
+internal fun ProductSearchControls(
     colors: DlaFlowComposeColors,
-    value: String,
-    onValueChange: (String) -> Unit,
+    search: String,
+    sort: MobileProductSort,
+    onSearchChange: (String) -> Unit,
+    onSortChange: (MobileProductSort) -> Unit,
+    canSort: Boolean = true,
 ) {
-    DlaFlowSearchField(
-        colors = colors,
-        value = value,
-        placeholder = "Szukaj po nazwie, SKU lub EAN",
-        onValueChange = onValueChange,
-    )
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(DlaFlowDimensions.inlineGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DlaFlowSearchField(
+            colors = colors,
+            value = search,
+            placeholder = "Nazwa, SKU lub EAN",
+            modifier = Modifier.weight(1f),
+            onValueChange = onSearchChange,
+        )
+        Box {
+            DlaFlowSecondaryButton(
+                colors = colors,
+                icon = Icons.Rounded.Tune,
+                text = stringResource(R.string.products_sort),
+                enabled = canSort,
+                modifier = Modifier.semantics { stateDescription = sort.label },
+                onClick = { sortMenuOpen = true },
+            )
+            DropdownMenu(
+                expanded = sortMenuOpen && canSort,
+                onDismissRequest = { sortMenuOpen = false },
+                containerColor = colors.surface,
+            ) {
+                MobileProductSort.entries.forEach { option ->
+                    val isSelected = option == sort
+                    DropdownMenuItem(
+                        text = { Text(option.label, color = if (isSelected) colors.primary else colors.textStrong) },
+                        trailingIcon = {
+                            if (isSelected) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.primary)
+                        },
+                        modifier = Modifier.semantics { selected = isSelected },
+                        onClick = {
+                            sortMenuOpen = false
+                            if (!isSelected) onSortChange(option)
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
