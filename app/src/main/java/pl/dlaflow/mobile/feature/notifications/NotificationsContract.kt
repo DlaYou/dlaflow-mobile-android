@@ -51,6 +51,7 @@ internal data class NotificationsContent(
     val attentionCount: Int,
     val unreadAttentionCount: Int,
     val unreadCount: Int,
+    val nextOffset: Int? = null,
 )
 
 internal data class NotificationsUiState(
@@ -58,6 +59,7 @@ internal data class NotificationsUiState(
     val dashboardPreview: List<NotificationItem> = emptyList(),
     val selectedFilter: NotificationFilter = NotificationFilter.ALL,
     val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
     val isMarkingRead: Boolean = false,
     val activeLoadRequestId: Long? = null,
     val activeMutationRequestId: Long? = null,
@@ -91,6 +93,7 @@ internal data class NotificationsLoadRequest(
     val requestId: Long,
     internal val sessionKey: String,
     val silent: Boolean = false,
+    val offset: Int = 0,
 )
 
 internal data class NotificationsMutationRequest(

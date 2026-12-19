@@ -9,6 +9,7 @@ internal fun MobileNotificationsPage.toNotificationsContent() = NotificationsCon
     attentionCount = attentionCount.coerceAtLeast(0),
     unreadAttentionCount = unreadAttentionCount.coerceAtLeast(0),
     unreadCount = unreadCount.coerceAtLeast(0),
+    nextOffset = nextOffset,
 )
 
 internal fun MobileAssistantNotification.toNotificationItem() = NotificationItem(

@@ -399,6 +399,7 @@ data class MobileNotificationsPage(
     val unreadAttentionCount: Int,
     val unreadCount: Int,
     val notifications: List<MobileAssistantNotification>,
+    val nextOffset: Int? = null,
 )
 
 data class MobileAssistantTrendPoint(
@@ -813,8 +814,9 @@ class MobileApiClient(
         return parseAssistantDashboard(data)
     }
 
-    fun listNotifications(token: String, limit: Int = 20): MobileNotificationsPage {
-        val response = getJson("/api/mobile/notifications?limit=${limit.coerceIn(1, 20)}", token)
+    fun listNotifications(token: String, limit: Int = 20, offset: Int = 0): MobileNotificationsPage {
+        val query = "limit=${limit.coerceIn(1, 20)}" + if (offset > 0) "&offset=$offset" else ""
+        val response = getJson("/api/mobile/notifications?$query", token)
 
         return parseMobileNotificationsPage(response.getJSONObject("data"))
     }
@@ -1959,6 +1961,7 @@ class MobileApiClient(
             unreadAttentionCount = data.optInt("unreadAttentionCount", 0),
             unreadCount = data.optInt("unreadCount", 0),
             notifications = parseMobileNotifications(data.optJSONArray("notifications")),
+            nextOffset = data.optInt("nextOffset", 0).takeIf { it > 0 },
         )
     }
 

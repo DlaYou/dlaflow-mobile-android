@@ -32,6 +32,12 @@ internal class NotificationsCoordinator(
         return true
     }
 
+    fun loadMore(token: String): Boolean {
+        val request = stateHolder.beginLoadMore(token) ?: return false
+        executeLoad(token, request, allowUnauthorizedRetry = true)
+        return true
+    }
+
     fun selectFilter(filter: NotificationFilter) {
         stateHolder.selectFilter(filter)
         onStateChanged()
@@ -62,8 +68,9 @@ internal class NotificationsCoordinator(
         request: NotificationsLoadRequest,
         allowUnauthorizedRetry: Boolean,
     ) {
+        if (request.offset > 0) onStateChanged()
         executor.execute {
-            runCatching { gateway.load(token) }
+            runCatching { gateway.load(token, request.offset) }
                 .onSuccess { content ->
                     postToMain {
                         if (stateHolder.acceptLoadSuccess(request, content)) onStateChanged()

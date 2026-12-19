@@ -196,6 +196,7 @@ import pl.dlaflow.mobile.feature.orders.OrdersRoute
 import pl.dlaflow.mobile.feature.orders.OrdersUiState
 import pl.dlaflow.mobile.feature.orders.listContentOrNull
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
+import pl.dlaflow.mobile.core.state.DlaFlowUiMessage
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
 import pl.dlaflow.mobile.core.text.displayOrderNumber
 import pl.dlaflow.mobile.feature.pairing.PairingFeatureScreen
@@ -349,6 +350,9 @@ internal fun MobileAssistantScreen(
     mobileOverlayScreen: MobileAssistantOverlayScreen = MobileAssistantOverlayScreen.NONE,
     mobileNotifications: List<MobileAssistantNotification> = emptyList(),
     mobileNotificationsLoading: Boolean = false,
+    notificationsCanLoadMore: Boolean = false,
+    notificationsLoadingMore: Boolean = false,
+    notificationsHistoryMessage: DlaFlowUiMessage? = null,
     mobileNotificationFilter: MobileNotificationFilter = MobileNotificationFilter.ALL,
     messagesState: MessagesUiState = MessagesUiState(),
     onPairingCodeChange: (String) -> Unit,
@@ -375,6 +379,7 @@ internal fun MobileAssistantScreen(
     onCloseOverlay: () -> Unit = {},
     onNotificationFilterChange: (MobileNotificationFilter) -> Unit = {},
     onMarkNotificationsRead: () -> Unit = {},
+    onLoadMoreNotifications: () -> Unit = {},
     onOpenNotification: (DashboardNotification) -> Unit = {},
     onMessagesAction: (MessagesAction) -> Unit = {},
     onInstallAppUpdate: () -> Unit,
@@ -541,6 +546,9 @@ internal fun MobileAssistantScreen(
                             mobileOverlayScreen = mobileOverlayScreen,
                             visibleOverlayNotifications = visibleOverlayNotifications,
                             mobileNotificationsLoading = mobileNotificationsLoading,
+                            notificationsCanLoadMore = notificationsCanLoadMore,
+                            notificationsLoadingMore = notificationsLoadingMore,
+                            notificationsHistoryMessage = notificationsHistoryMessage,
                             mobileNotificationFilter = mobileNotificationFilter,
                             messagesState = messagesState,
                             conversationVisible = conversationVisible,
@@ -564,6 +572,7 @@ internal fun MobileAssistantScreen(
                             onCloseOverlay = onCloseOverlay,
                             onNotificationFilterChange = onNotificationFilterChange,
                             onMarkNotificationsRead = onMarkNotificationsRead,
+                            onLoadMoreNotifications = onLoadMoreNotifications,
                             onOpenNotification = onOpenNotification,
                             onMessagesAction = onMessagesAction,
                             onSelectTab = onSelectTab,
@@ -645,6 +654,9 @@ private fun AssistantContent(
     mobileOverlayScreen: MobileAssistantOverlayScreen,
     visibleOverlayNotifications: List<DashboardNotification>,
     mobileNotificationsLoading: Boolean,
+    notificationsCanLoadMore: Boolean,
+    notificationsLoadingMore: Boolean,
+    notificationsHistoryMessage: DlaFlowUiMessage?,
     mobileNotificationFilter: MobileNotificationFilter,
     messagesState: MessagesUiState,
     conversationVisible: Boolean,
@@ -668,6 +680,7 @@ private fun AssistantContent(
     onCloseOverlay: () -> Unit,
     onNotificationFilterChange: (MobileNotificationFilter) -> Unit,
     onMarkNotificationsRead: () -> Unit,
+    onLoadMoreNotifications: () -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit,
     onMessagesAction: (MessagesAction) -> Unit,
     onSelectTab: (MobileAssistantTab) -> Unit,
@@ -817,10 +830,14 @@ private fun AssistantContent(
                     colors = colors,
                     visible = visibleOverlayNotifications,
                     loading = mobileNotificationsLoading,
+                    canLoadMore = notificationsCanLoadMore,
+                    loadingMore = notificationsLoadingMore,
+                    historyMessage = notificationsHistoryMessage,
                     selectedFilter = mobileNotificationFilter,
                     onFilterChange = onNotificationFilterChange,
                     onBack = onCloseOverlay,
                     onMarkRead = onMarkNotificationsRead,
+                    onLoadMore = onLoadMoreNotifications,
                     onOpenNotification = onOpenNotification,
                 )
             } else if (mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS) {
@@ -1935,10 +1952,14 @@ internal fun NotificationsScreen(
     colors: DlaFlowComposeColors,
     visible: List<DashboardNotification>,
     loading: Boolean,
+    canLoadMore: Boolean,
+    loadingMore: Boolean,
+    historyMessage: DlaFlowUiMessage?,
     selectedFilter: MobileNotificationFilter,
     onFilterChange: (MobileNotificationFilter) -> Unit,
     onBack: () -> Unit,
     onMarkRead: () -> Unit,
+    onLoadMore: () -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit,
 ) {
     Column(
@@ -1991,7 +2012,7 @@ internal fun NotificationsScreen(
                     }
                 }
             }
-            visible.isEmpty() -> {
+            visible.isEmpty() && !canLoadMore -> {
                 val title = when (selectedFilter) {
                     MobileNotificationFilter.ALL -> R.string.notifications_empty
                     MobileNotificationFilter.ATTENTION -> R.string.notifications_empty_attention
@@ -2028,6 +2049,23 @@ internal fun NotificationsScreen(
                     }
                 }
             }
+        }
+        historyMessage?.let { message ->
+            DlaFlowStatusStrip(colors, stringResource(message.titleRes))
+        }
+        if (loadingMore) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                DlaFlowLoadingIndicator(colors, stringResource(R.string.notifications_loading_older))
+            }
+        } else if (canLoadMore) {
+            DlaFlowSecondaryButton(
+                colors = colors,
+                icon = Icons.Rounded.KeyboardArrowDown,
+                text = stringResource(R.string.notifications_load_older),
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !loading,
+                onClick = onLoadMore,
+            )
         }
     }
 }
