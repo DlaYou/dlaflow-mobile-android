@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -78,6 +77,9 @@ internal fun OrderDetailPanel(
     onClose: () -> Unit,
     onRetry: () -> Unit,
     onOpenMessages: (String) -> Unit = {},
+    documentLoader: OrderDocumentLoader? = null,
+    relatedSection: OrderRelatedSection? = null,
+    onRelatedSectionChange: (OrderRelatedSection?) -> Unit = {},
     onChangeFolder: (String, Boolean) -> Unit = { _, _ -> },
     isChangingFolder: Boolean = false,
     folderChangeMessage: DlaFlowUiMessage? = null,
@@ -107,14 +109,32 @@ internal fun OrderDetailPanel(
                 if (state.data.inTrash && state.data.canChangeFolder && state.data.folderOrderId.isNotBlank()) {
                     OrderRestoreAction(colors, state.data, isChangingFolder, onChangeFolder)
                 }
-                OrderDetailContentBody(colors, state.data, thumbnailLoader, onOpenMessages)
+                OrderDetailContentBody(colors, state.data, thumbnailLoader, onOpenMessages, onRelatedSectionChange)
             }
-            is DlaFlowUiState.Offline -> state.lastContent?.let { OrderDetailContentBody(colors, it, thumbnailLoader, onOpenMessages) }
+            is DlaFlowUiState.Offline -> state.lastContent?.let { OrderDetailContentBody(colors, it, thumbnailLoader, onOpenMessages, onRelatedSectionChange) }
                 ?: OrderDetailFailure(colors, state = state, onRetry = onRetry)
             is DlaFlowUiState.Error -> OrderDetailFailure(colors, state = state, onRetry = onRetry)
             DlaFlowUiState.Empty -> Text(stringResource(R.string.orders_detail_load_failed), color = colors.textMuted, fontSize = 12.sp)
             DlaFlowUiState.NoAccess -> Unit
         }
+    }
+    val order = when (state) {
+        is DlaFlowUiState.Content -> state.data
+        is DlaFlowUiState.Offline -> state.lastContent
+        else -> null
+    }
+    if (order != null && relatedSection != null) {
+        OrderRelatedDialog(
+            colors = colors,
+            order = order,
+            section = relatedSection,
+            documentLoader = documentLoader,
+            onOpenMessages = { threadId ->
+                onRelatedSectionChange(null)
+                onOpenMessages(threadId)
+            },
+            onDismiss = { onRelatedSectionChange(null) },
+        )
     }
 }
 
@@ -189,6 +209,7 @@ private fun OrderDetailContentBody(
     order: OrderDetailContent,
     thumbnailLoader: DlaFlowThumbnailLoader,
     onOpenMessages: (String) -> Unit,
+    onRelatedSectionChange: (OrderRelatedSection) -> Unit,
 ) {
     OrderDetailSummary(colors, order)
     if (order.internalNotes.isNotEmpty()) {
@@ -207,69 +228,16 @@ private fun OrderDetailContentBody(
         OrderDetailProductRows(colors, order, thumbnailLoader)
     }
     OrderDetailSection(colors, stringResource(R.string.orders_section_delivery)) {
-        OrderDetailDeliveryCard(colors, order)
+        OrderDetailDeliveryCard(colors, order, onRelatedSectionChange)
     }
     if (order.shipments.isNotEmpty()) {
         OrderDetailSection(colors, stringResource(R.string.orders_section_shipments)) {
-            order.shipments.forEach { shipment ->
-                val timing = ordersShipmentTimingPresentation(
-                    shipmentStage = shipment.stage,
-                    shippedAt = shipment.shippedAt,
-                    deliveredAt = shipment.deliveredAt,
-                    shippingDeadlineAt = order.shippingDeadlineAt,
-                    orderStatus = order.status,
-                )
-                val value = timing?.let {
-                    val timingLabel = when (it.kind) {
-                        OrdersShipmentTimingKind.SHIPPED -> stringResource(R.string.orders_label_shipped_at)
-                        OrdersShipmentTimingKind.DELIVERED -> stringResource(R.string.orders_label_delivered_at)
-                        OrdersShipmentTimingKind.DEADLINE -> if (shipment.labelReady) stringResource(R.string.orders_value_label_ready) else shipment.status
-                    }
-                    "$timingLabel: ${ordersShipmentTimingValue(it)}"
-                }.orEmpty()
-                OrderDetailListRow(
-                    colors,
-                    shipment.carrier.ifBlank { stringResource(R.string.orders_value_shipment) },
-                    shipment.status,
-                    value,
-                )
-            }
+            OrderShipmentRows(colors, order)
         }
     }
     if (order.messages.isNotEmpty()) {
         OrderDetailSection(colors, stringResource(R.string.orders_section_messages)) {
-            val recentMessages = orderMessagesPreview(order.messages)
-            recentMessages.forEach { message ->
-                OrderDetailListRow(
-                    colors,
-                    message.author.ifBlank { stringResource(R.string.orders_value_customer) },
-                    message.body,
-                    orderRelativeTime(message.messageAt),
-                )
-            }
-            val threadId = recentMessages.firstNotNullOfOrNull { it.threadId.takeIf(String::isNotBlank) }
-            if (threadId != null) Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = DlaFlowDimensions.minimumTouchTarget)
-                    .clickable(role = Role.Button) { onOpenMessages(threadId) }
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-            ) {
-                Text(
-                    text = stringResource(R.string.orders_messages_view_conversation),
-                    color = colors.primary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            OrderMessageRows(colors, orderMessagesPreview(order.messages), onOpenMessages)
         }
     }
     OrderDetailSecondaryInfo(colors, order)
@@ -511,7 +479,11 @@ private fun OrderDetailProductRow(
 }
 
 @Composable
-private fun OrderDetailDeliveryCard(colors: DlaFlowComposeColors, order: OrderDetailContent) {
+private fun OrderDetailDeliveryCard(
+    colors: DlaFlowComposeColors,
+    order: OrderDetailContent,
+    onRelatedSectionChange: (OrderRelatedSection) -> Unit,
+) {
     val shipment = order.shipments.firstOrNull()
     val carrier = shipment?.carrier.orEmpty().ifBlank { order.delivery.method }
     val logo = ordersCarrierLogoResource(carrier, colors.dark)
@@ -574,6 +546,7 @@ private fun OrderDetailDeliveryCard(colors: DlaFlowComposeColors, order: OrderDe
         messages = order.messages.size,
         shipments = order.shipments.size,
         documents = order.documentsCount,
+        onOpen = onRelatedSectionChange,
     )
 }
 
@@ -591,7 +564,7 @@ private fun OrderDetailSection(
 }
 
 @Composable
-private fun OrderDetailListRow(
+internal fun OrderDetailListRow(
     colors: DlaFlowComposeColors,
     title: String,
     subtitle: String,
@@ -625,7 +598,7 @@ private fun orderAddressLabel(address: OrderAddress): String {
 }
 
 @Composable
-private fun orderRelativeTime(value: String): String {
+internal fun orderRelativeTime(value: String): String {
     val minutes = runCatching {
         Duration.between(OffsetDateTime.parse(value), OffsetDateTime.now()).toMinutes().coerceAtLeast(0)
     }.getOrNull() ?: return ""

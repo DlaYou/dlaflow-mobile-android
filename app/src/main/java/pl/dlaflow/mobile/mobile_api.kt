@@ -302,6 +302,8 @@ data class MobileOrderDocument(
     val number: String,
     val status: String,
     val type: String,
+    val documentKind: String = "",
+    val hasPdf: Boolean? = null,
 )
 
 data class MobileOrderMessage(
@@ -683,6 +685,26 @@ class MobileApiClient(
                     notModified = false,
                 )
             }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    internal fun getOrderDocumentPdf(token: String, orderNumber: String, documentId: String): ByteArray? {
+        if (orderNumber.isBlank() || documentId.isBlank()) return null
+        val path = "/api/mobile/orders/${encodePathSegment(orderNumber)}/documents/${encodePathSegment(documentId)}/pdf"
+        val connection = openConnection(path)
+        try {
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/pdf")
+            applyAuthorizationAndSignature(connection, "GET", path, token, ByteArray(0))
+            val maxBytes = 16 * 1024 * 1024
+            if (connection.responseCode != HttpURLConnection.HTTP_OK ||
+                !connection.contentType.orEmpty().substringBefore(';').trim().equals("application/pdf", ignoreCase = true) ||
+                connection.contentLengthLong > maxBytes
+            ) return null
+            return connection.inputStream.use { readMobileMediaWithinLimit(it, maxBytes) }
         } finally {
             connection.disconnect()
         }
@@ -1766,6 +1788,8 @@ class MobileApiClient(
                     number = item.optString("number", ""),
                     status = item.optString("status", ""),
                     type = item.optString("type", ""),
+                    documentKind = item.optString("documentKind", ""),
+                    hasPdf = if (item.isNull("hasPdf")) null else item.optBoolean("hasPdf"),
                 ),
             )
         }

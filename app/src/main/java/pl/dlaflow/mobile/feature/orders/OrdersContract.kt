@@ -150,6 +150,23 @@ internal data class OrderMessage(
     val threadId: String = "",
 )
 
+internal enum class OrderRelatedSection {
+    DOCUMENTS, MESSAGES, SHIPMENTS,
+}
+
+internal data class OrderDocument(
+    val id: String,
+    val type: String,
+    val number: String,
+    val status: String,
+    val documentKind: String,
+    val hasPdf: Boolean?,
+)
+
+internal fun interface OrderDocumentLoader {
+    suspend fun load(orderNumber: String, documentId: String): ByteArray?
+}
+
 internal data class OrderDetailContent(
     val id: String,
     val orderNumber: String,
@@ -169,6 +186,7 @@ internal data class OrderDetailContent(
     val shipments: List<OrderShipment>,
     val messages: List<OrderMessage>,
     val documentsCount: Int,
+    val documents: List<OrderDocument> = emptyList(),
     val internalNotesCount: Int,
     val statusHistoryCount: Int,
     val internalNotes: List<OrderMessage> = emptyList(),

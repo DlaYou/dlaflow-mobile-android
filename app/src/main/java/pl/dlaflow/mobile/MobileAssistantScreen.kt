@@ -184,6 +184,7 @@ import pl.dlaflow.mobile.feature.dashboard.DashboardReportsScreen
 import pl.dlaflow.mobile.feature.dashboard.DashboardNotification
 import pl.dlaflow.mobile.feature.dashboard.DashboardUiState
 import pl.dlaflow.mobile.feature.dashboard.contentOrNull
+import pl.dlaflow.mobile.feature.orders.OrderDocumentLoader
 import pl.dlaflow.mobile.feature.orders.OrdersAction
 import pl.dlaflow.mobile.feature.orders.OrdersFeatureScreen
 import pl.dlaflow.mobile.feature.orders.OrdersPackageScannerStrip
@@ -703,6 +704,11 @@ private fun AssistantContent(
             imageLoader.load(url, targetMaxDimension)?.asImageBitmap()
         }
     }
+    val documentLoader = remember(mobileMediaClient, session.token) {
+        OrderDocumentLoader { orderNumber, documentId ->
+            mobileMediaClient.getOrderDocumentPdf(session.token, orderNumber, documentId)
+        }
+    }
     val contentScrollState = rememberScrollState()
     val overlayScrollState = rememberScrollState()
     val activeScrollState = when {
@@ -852,6 +858,7 @@ private fun AssistantContent(
                         colors = colors,
                         state = ordersState,
                         thumbnailLoader = thumbnailLoader,
+                        documentLoader = documentLoader,
                         leadContent = {
                             OrdersPackageScannerStrip(
                                 colors = colors,

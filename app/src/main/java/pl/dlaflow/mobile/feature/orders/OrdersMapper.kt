@@ -129,6 +129,9 @@ internal fun MobileOrderDetail.toOrderDetailContent() = OrderDetailContent(
         )
     },
     documentsCount = documents.size,
+    documents = documents.filter { it.id.isNotBlank() }.map {
+        OrderDocument(it.id, it.type, it.number, it.status, it.documentKind, it.hasPdf)
+    },
     internalNotesCount = internalNotes.size,
     statusHistoryCount = statusHistory.size,
     inTrash = inTrash,
