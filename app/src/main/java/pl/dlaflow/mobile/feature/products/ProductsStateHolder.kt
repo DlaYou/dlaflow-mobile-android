@@ -65,6 +65,8 @@ internal class ProductsStateHolder {
     }
 
     fun beginListRefresh(sessionKey: String, preserveLoadedRange: Boolean = false): ProductsListRequest {
+        inFlightCursors.clear()
+        consumedCursors.clear()
         val content = state.listContentOrNull()
         val request = newListRequest(sessionKey, state.query, null, ProductsListLoadMode.REFRESH)
             .copy(retainedItemCount = if (preserveLoadedRange) content?.items.orEmpty().size else null)
@@ -102,7 +104,6 @@ internal class ProductsStateHolder {
             inFlightCursors -= it
             consumedCursors += it
         }
-        if (request.retainedItemCount != null) consumedCursors.clear()
         val validProductIds = accepted.items.mapTo(mutableSetOf()) { it.id }
         pruneProductChildren(validProductIds)
         finishList(if (accepted.items.isEmpty()) DlaFlowUiState.Empty else DlaFlowUiState.Content(accepted))

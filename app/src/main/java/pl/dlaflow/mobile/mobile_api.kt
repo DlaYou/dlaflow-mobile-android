@@ -1034,8 +1034,14 @@ class MobileApiClient(
         check(data.getBoolean("inTrash") == inTrash)
     }
 
-    fun listProducts(token: String, search: String, filter: MobileProductFilter, cursor: String? = null): MobileProductsPage {
-        val response = getJson("/api/mobile/products?${buildMobileProductsQuery(search, filter, cursor)}", token)
+    fun listProducts(
+        token: String,
+        search: String,
+        filter: MobileProductFilter,
+        cursor: String? = null,
+        sort: MobileProductSort = MobileProductSort.DEFAULT,
+    ): MobileProductsPage {
+        val response = getJson("/api/mobile/products?${buildMobileProductsQuery(search, filter, cursor, sort)}", token)
         val data = response.getJSONArray("data")
         val products = mutableListOf<MobileProduct>()
         for (index in 0 until data.length()) {
@@ -1043,10 +1049,11 @@ class MobileApiClient(
         }
         val meta = response.optJSONObject("meta") ?: JSONObject()
 
+        val total = meta.optInt("total", products.size)
         return MobileProductsPage(
             data = products,
-            nextCursor = normalizeMobileProductsCursor(meta.optString("nextCursor", "")),
-            total = meta.optInt("total", products.size),
+            nextCursor = nextMobileProductsPage(sort, cursor, products.size, total, meta.optString("nextCursor", "")),
+            total = total,
             canEdit = meta.optBoolean("canEdit", false),
         )
     }

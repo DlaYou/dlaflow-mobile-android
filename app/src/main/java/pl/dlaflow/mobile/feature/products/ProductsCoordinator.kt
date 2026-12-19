@@ -43,9 +43,14 @@ internal class ProductsCoordinator(
     ): Boolean = when (action) {
         is ProductsAction.SearchChanged -> scheduleSearchReset(token, action.search, showFeedback)
         is ProductsAction.FilterChanged -> {
-            cancelPendingSearch()
             resetList(token, stateHolder.state.query.copy(filter = action.filter), showFeedback)
             true
+        }
+        is ProductsAction.SortChanged -> {
+            if (stateHolder.state.query.sort == action.sort) false else {
+                resetList(token, stateHolder.state.query.copy(sort = action.sort), showFeedback)
+                true
+            }
         }
         ProductsAction.Refresh,
         ProductsAction.Retry,
@@ -256,7 +261,12 @@ internal class ProductsCoordinator(
                         is ProductVariant -> stateHolder.acceptQuickEditVariantSuccess(request, updated)
                         else -> false
                     }
-                    if (accepted && showFeedback) onFeedback(ProductsFeedback.QUICK_EDIT_SAVED)
+                    if (!accepted) return@postToMain
+                    if (showFeedback) onFeedback(ProductsFeedback.QUICK_EDIT_SAVED)
+                    if (pendingSearch == null && stateHolder.state.query.sort.canChangeAfterQuickEdit) {
+                        val refresh = stateHolder.beginListRefresh(token, preserveLoadedRange = true)
+                        executeList(token, refresh, showFeedback = false, allowUnauthorizedRetry = true)
+                    }
                 }
             }.onFailure { error ->
                 postToMain { handleQuickEditFailure(token, request, error, showFeedback, allowUnauthorizedRetry) }

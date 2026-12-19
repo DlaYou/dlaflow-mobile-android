@@ -76,12 +76,12 @@ import java.util.Locale
 import java.util.UUID
 import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowBackHeader
-import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
 import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
+import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
 import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowPrimaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
@@ -362,14 +362,7 @@ private fun MessagesListContent(
         MessagesStateCard(colors, MessagesStateKind.EMPTY_FILTER)
         return
     }
-    val shape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.surface)
-            .border(DlaFlowDimensions.borderWidth, colors.borderSubtle, shape),
-    ) {
+    MessageInboxSurface(colors) {
         items.forEachIndexed { index, item ->
             MessageThreadRow(colors, item, onAction)
             if (index < items.lastIndex) {
@@ -377,12 +370,15 @@ private fun MessagesListContent(
             }
         }
         val hasMore = state.listContentOrNull()?.nextCursor != null
-        if (hasMore) {
+        if (state.isLoadingMore) {
+            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                DlaFlowLoadingIndicator(colors, stringResource(R.string.messages_loading_more))
+            }
+        } else if (hasMore) {
             DlaFlowPrimaryButton(
                 colors = colors,
                 icon = Icons.Rounded.Refresh,
-                text = if (state.isLoadingMore) "Pobieram..." else "Pokaż więcej",
-                enabled = !state.isLoadingMore,
+                text = stringResource(R.string.mobile_load_more),
                 modifier = Modifier.fillMaxWidth().padding(DlaFlowDimensions.inlineGap),
                 onClick = { onAction(MessagesAction.LoadMore) },
             )
@@ -528,18 +524,37 @@ private fun MessagesRetryButton(colors: DlaFlowComposeColors, onRetry: () -> Uni
 }
 
 @Composable
+private fun MessageInboxSurface(
+    colors: DlaFlowComposeColors,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
+    Column(
+        modifier = modifier.fillMaxWidth().clip(shape).background(colors.surface)
+            .border(DlaFlowDimensions.borderWidth, colors.borderSubtle, shape),
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun MessagesListSkeleton(colors: DlaFlowComposeColors) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().testTag("messages_list_skeleton")) {
-        repeat(5) {
-            DlaFlowCard(colors) {
-                Row(verticalAlignment = Alignment.Top) {
-                    DlaFlowSkeletonBlock(colors, Modifier.size(38.dp), radius = 10.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.55f).height(13.dp), radius = 4.dp)
-                        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.8f).height(10.dp), radius = 4.dp)
-                        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.95f).height(10.dp), radius = 4.dp)
-                    }
+    MessageInboxSurface(colors, Modifier.testTag("messages_list_skeleton")) {
+        repeat(5) { index ->
+            if (index > 0) {
+                HorizontalDivider(modifier = Modifier.padding(start = 62.dp), color = colors.borderSubtle)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = DlaFlowDimensions.cardPadding, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DlaFlowSkeletonBlock(colors, Modifier.size(38.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.51f).height(14.dp), radius = 4.dp)
+                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.68f).height(12.dp), radius = 4.dp)
+                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.83f).height(10.dp), radius = 4.dp)
                 }
             }
         }
@@ -554,12 +569,10 @@ private fun MessageThreadDetailScreen(
     onAction: (MessagesAction) -> Unit,
 ) {
     val detail = state.detailContentOrNull()
-    if (state.isRefreshingThread) {
-        MessageDetailLoadingSkeleton(colors)
-        return
-    }
     when (val detailState = state.detailState) {
-        null, DlaFlowUiState.Loading -> MessageDetailLoadingSkeleton(colors)
+        null, DlaFlowUiState.Loading -> MessageDetailLoadingSkeleton(colors) {
+            onAction(MessagesAction.CloseDetail)
+        }
         DlaFlowUiState.Empty, DlaFlowUiState.NoAccess, is DlaFlowUiState.Error -> {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 MessageDetailHero(colors, detail, onBack = { onAction(MessagesAction.CloseDetail) })
@@ -787,8 +800,7 @@ private fun MessageBubbles(colors: DlaFlowComposeColors, messages: List<MessageB
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         messages.forEach { message ->
             val outbound = message.direction == MessageDirection.OUTBOUND
-            val shape = if (outbound) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
-                else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
+            val shape = messageBubbleShape(outbound)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = if (outbound) Arrangement.End else Arrangement.Start,
@@ -914,35 +926,39 @@ internal fun MessageReplyComposer(
 
 @Composable
 private fun MessageDetailSkeleton(colors: DlaFlowComposeColors) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().testTag("message_detail_skeleton")) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().testTag("message_detail_skeleton")) {
         repeat(4) { index ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (index % 2 == 0) Arrangement.Start else Arrangement.End) {
-                DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.82f).height(78.dp), radius = 8.dp)
+            val outbound = index % 2 != 0
+            val shape = messageBubbleShape(outbound)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (outbound) Arrangement.End else Arrangement.Start) {
+                Column(
+                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(if (outbound) 0.70f else 0.86f)
+                        .clip(shape).background(if (outbound) colors.primarySoft else colors.surface)
+                        .border(DlaFlowDimensions.borderWidth, if (outbound) colors.primarySoftBorder else colors.borderSubtle, shape)
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.32f).height(11.dp), radius = 4.dp)
+                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.83f).height(14.dp), radius = 4.dp)
+                    DlaFlowSkeletonBlock(colors, Modifier.align(Alignment.End).width(40.dp).height(8.dp), radius = 4.dp)
+                }
             }
         }
     }
 }
 
+private fun messageBubbleShape(outbound: Boolean) =
+    if (outbound) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
+    else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
+
 @Composable
-private fun MessageDetailLoadingSkeleton(colors: DlaFlowComposeColors) {
+private fun MessageDetailLoadingSkeleton(colors: DlaFlowComposeColors, onBack: () -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().testTag("message_detail_loading_skeleton"),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            DlaFlowSkeletonBlock(colors, Modifier.size(34.dp), radius = 9.dp)
-            Spacer(Modifier.width(10.dp))
-            DlaFlowSkeletonBlock(colors, Modifier.size(46.dp), radius = 23.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.78f).height(14.dp), radius = 4.dp)
-                DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.45f).height(10.dp), radius = 4.dp)
-            }
-            DlaFlowSkeletonBlock(colors, Modifier.size(34.dp), radius = 9.dp)
-        }
-        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(72.dp), radius = 8.dp)
+        MessageDetailHero(colors, detail = null, onBack = onBack)
         MessageDetailSkeleton(colors)
-        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(56.dp), radius = 8.dp)
     }
 }
 
@@ -954,6 +970,6 @@ private fun MessageDetailLoadMoreSkeleton(colors: DlaFlowComposeColors) {
             .testTag("message_detail_load_more_skeleton"),
         horizontalArrangement = Arrangement.Center,
     ) {
-        DlaFlowSkeletonBlock(colors, Modifier.width(180.dp).height(12.dp), radius = 4.dp)
+        DlaFlowLoadingIndicator(colors, stringResource(R.string.messages_loading_older))
     }
 }

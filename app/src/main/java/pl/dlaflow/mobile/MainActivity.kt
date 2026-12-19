@@ -104,6 +104,7 @@ import pl.dlaflow.mobile.feature.notifications.NotificationsStateHolder
 import pl.dlaflow.mobile.feature.notifications.canonicalContentOrNull
 import pl.dlaflow.mobile.feature.notifications.notificationEffectFor
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
+import pl.dlaflow.mobile.core.state.mobileErrorToUiMessage
 import pl.dlaflow.mobile.feature.messages.MessagesAction
 import pl.dlaflow.mobile.feature.messages.MessagesCoordinator
 import pl.dlaflow.mobile.feature.messages.MessagesOperation
@@ -191,6 +192,7 @@ class MainActivity : ComponentActivity() {
             postToMain = { action -> runOnUiThread(action) },
             onFeedback = ::handleDashboardFeedback,
             onUnauthorized = ::handleDashboardUnauthorized,
+            onLoadFinished = ::finishDashboardStartup,
         )
     }
     private val ordersStateHolder = OrdersStateHolder()
@@ -287,8 +289,10 @@ class MainActivity : ComponentActivity() {
     private var mobileProductsNextCursor by mutableStateOf<String?>(null)
     private var mobileProductsTotal by mutableStateOf(0)
     private var mobileProductsLoading by mutableStateOf(false)
+    private var mobileProductsLoadingMore by mutableStateOf(false)
     private var mobileProductsSearch by mutableStateOf("")
     private var mobileProductsFilter by mutableStateOf(MobileProductFilter.ALL)
+    private var mobileProductsSort by mutableStateOf(MobileProductSort.DEFAULT)
     private var mobileProductVariants by mutableStateOf<Map<String, List<MobileProductVariant>>>(emptyMap())
     private var mobileProductVariantsLoading by mutableStateOf<Set<String>>(emptySet())
     private var mobileProductsReadOnly by mutableStateOf(false)
@@ -327,6 +331,7 @@ class MainActivity : ComponentActivity() {
     private var contentReadyForDisplay = false
     private var startupLoadingStarted = false
     private var playStartupLogo = false
+    private var dashboardStartupCompletion: (() -> Unit)? = null
     private var appInForeground = false
     private var refreshAfterBackground = false
     private var startupHasSavedSession = false
@@ -434,6 +439,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        dashboardStartupCompletion = null
         dispatchHandler.removeCallbacks(startupLogoHandoff)
         dispatchHandler.removeCallbacks(beginStartupLoading)
         sessionTransitionOverlay?.cancelAnimations()
@@ -758,8 +764,10 @@ class MainActivity : ComponentActivity() {
                     mobileProductsNextCursor = mobileProductsNextCursor,
                     mobileProductsTotal = mobileProductsTotal,
                     mobileProductsLoading = mobileProductsLoading,
+                    mobileProductsLoadingMore = mobileProductsLoadingMore,
                     mobileProductsSearch = mobileProductsSearch,
                     mobileProductsFilter = mobileProductsFilter,
+                    mobileProductsSort = mobileProductsSort,
                     mobileProductVariants = mobileProductVariants,
                     mobileProductVariantsLoading = mobileProductVariantsLoading,
                     mobileProductsReadOnly = mobileProductsReadOnly,
@@ -810,6 +818,7 @@ class MainActivity : ComponentActivity() {
                             handleProductsAction(ProductsAction.FilterChanged(it.toFeatureProductsFilter()))
                         }
                     },
+                    onProductsSortChange = { handleProductsAction(ProductsAction.SortChanged(it)) },
                     onLoadMoreProducts = { handleProductsAction(ProductsAction.LoadMore) },
                     onToggleProductVariants = { productId -> handleProductsAction(ProductsAction.ToggleVariants(productId)) },
                     onQuickEditProduct = { product, field, value ->
@@ -1137,11 +1146,9 @@ class MainActivity : ComponentActivity() {
         session = verifiedSession
         sessionUiState = MobileSessionUiState.CONNECTED
         scannerCoordinator.resumePendingLaunch(verifiedSession.token)
-        syncPushInstallation(verifiedSession)
         render()
         setStatus("Telefon jest połączony.")
-        refreshDashboardIfIdle()
-        completeSessionTransition {
+        val afterTransition = {
             requestNotificationPermissionIfNeeded()
             DlaFlowBackgroundSyncService.start(this)
             startPhotoTaskDispatchPolling()
@@ -1153,6 +1160,12 @@ class MainActivity : ComponentActivity() {
             ensureSelectedTabLoaded()
             openPendingMessageThreadIfReady()
         }
+        val waitForDashboard = playStartupLogo && !contentReadyForDisplay &&
+            selectedTab == MobileAssistantTab.DASHBOARD && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE
+        if (waitForDashboard) dashboardStartupCompletion = afterTransition
+        refreshDashboardIfIdle()
+        syncPushInstallation(verifiedSession)
+        if (!waitForDashboard) completeSessionTransition(afterTransition)
     }
 
     private fun syncPushInstallation(activeSession: MobileSession) {
@@ -1398,8 +1411,11 @@ class MainActivity : ComponentActivity() {
             onSessionValid = {
                 if (allowRetry) {
                     retryDashboardAfterConfirmedSession()
+                } else {
+                    failDashboardStartup(error)
                 }
             },
+            onSessionUnconfirmedWithError = ::failDashboardStartup,
         )
     }
 
@@ -1410,6 +1426,19 @@ class MainActivity : ComponentActivity() {
             showFeedback = true,
             allowUnauthorizedRetry = false,
         )
+    }
+
+    private fun failDashboardStartup(error: Throwable) {
+        if (dashboardStartupCompletion == null || dashboardStateHolder.state.activeRequestId != null) return
+        val message = mobileErrorToUiMessage(error).copy(retryable = true)
+        dashboardStateHolder.showInitialLoadFailure(message)
+        finishDashboardStartup()
+    }
+
+    private fun finishDashboardStartup() {
+        val onHidden = dashboardStartupCompletion ?: return
+        dashboardStartupCompletion = null
+        if (!isFinishing && !isDestroyed) completeSessionTransition(onHidden)
     }
 
     private fun handleOrdersFeedback(feedback: OrdersFeedback) {
@@ -2705,9 +2734,11 @@ class MainActivity : ComponentActivity() {
         }
         mobileProductsNextCursor = content?.nextCursor
         mobileProductsTotal = content?.total ?: 0
-        mobileProductsLoading = featureState.isRefreshing || featureState.isLoadingMore ||
+        mobileProductsLoadingMore = featureState.isLoadingMore
+        mobileProductsLoading = featureState.isRefreshing ||
             (featureState.activeListRequestId != null && content == null)
         mobileProductsSearch = featureState.query.search
+        mobileProductsSort = featureState.query.sort
         mobileProductsFilter = when (featureState.query.filter) {
             pl.dlaflow.mobile.feature.products.ProductsFilter.ALL -> MobileProductFilter.ALL
             pl.dlaflow.mobile.feature.products.ProductsFilter.LOW_STOCK -> MobileProductFilter.LOW_STOCK
@@ -2973,6 +3004,7 @@ class MainActivity : ComponentActivity() {
         mobileProductsNextCursor = null
         mobileProductsTotal = 0
         mobileProductsLoading = false
+        mobileProductsLoadingMore = false
         mobileProductVariants = emptyMap()
         mobileProductVariantsLoading = emptySet()
     }
@@ -2982,6 +3014,7 @@ class MainActivity : ComponentActivity() {
         clearMobileProductsData(invalidateCallbacks = true)
         mobileProductsSearch = ""
         mobileProductsFilter = MobileProductFilter.ALL
+        mobileProductsSort = MobileProductSort.DEFAULT
         mobileProductsReadOnly = false
         mobileProductsNoAccess = false
     }
@@ -3039,9 +3072,9 @@ class MainActivity : ComponentActivity() {
         selectedTab = MobileAssistantTab.DASHBOARD
         pairingStateHolder.reset()
         sessionUiState = MobileSessionUiState.PAIRING
-        contentReadyForDisplay = true
         render()
         setStatus(message)
+        if (!contentReadyForDisplay) hideSessionTransition()
     }
 
     private fun renameConnectedPhone(effect: SettingsEffect.Rename) {
@@ -3184,6 +3217,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hideSessionTransition() {
+        dashboardStartupCompletion = null
         revealContent()
         sessionTransitionOverlay?.finishAndHide()
     }

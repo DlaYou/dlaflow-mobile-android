@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,8 +34,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +48,7 @@ import kotlinx.coroutines.withContext
 import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
+import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 
 private const val MaxRenderedPageDimension = 1_600
@@ -136,11 +134,7 @@ internal fun OrderDocumentPreview(
                             )
                         }
                     } else {
-                        val loading = stringResource(R.string.orders_document_pdf_loading)
-                        CircularProgressIndicator(
-                            modifier = Modifier.semantics { contentDescription = loading },
-                            color = colors.primary,
-                        )
+                        DlaFlowLoadingIndicator(colors, stringResource(R.string.orders_document_pdf_loading))
                     }
                 }
             }

@@ -61,14 +61,12 @@ class MobileDataRefreshSourceBoundaryTest {
     }
 
     @Test
-    fun `refresh hides retained lists behind shared skeleton surfaces`() {
+    fun `loading placeholders only replace products and notifications when no rows are available`() {
         val screen = File("src/main/java/pl/dlaflow/mobile/MobileAssistantScreen.kt")
             .readText()
             .replace("\r\n", "\n")
 
-        assertTrue(screen.contains("mobileProductsLoading -> ProductListSkeleton(colors)"))
-        assertTrue(screen.contains("messagesState.isRefreshing"))
-        assertTrue(screen.contains("if (loading) {\n            NotificationPreviewSkeleton(colors)"))
-        assertTrue(screen.contains("NotificationPreviewSkeleton(colors)"))
+        assertTrue(screen.contains("mobileProductsLoading && mobileProducts.isEmpty() -> ProductListSkeleton(colors)"))
+        assertTrue(screen.contains("visible.isEmpty() && loading -> {"))
     }
 }

@@ -122,6 +122,7 @@ class ProductsListControlsTest {
 
     private fun verifyControls(width: Int, fontScale: Float, dark: Boolean) {
         val filters = mutableListOf<MobileProductFilter>()
+        val sorts = mutableListOf<MobileProductSort>()
         var refreshCount = 0
         composeRule.setContent {
             DlaFlowTheme(dark = dark) { colors ->
@@ -130,6 +131,7 @@ class ProductsListControlsTest {
                     val scale = (maxWidth.value / width).coerceAtMost(1f)
                     CompositionLocalProvider(LocalDensity provides Density(density.density * scale, fontScale)) {
                         var selected by remember { mutableStateOf(MobileProductFilter.ALL) }
+                        var sort by remember { mutableStateOf(MobileProductSort.DEFAULT) }
                         var refreshing by remember { mutableStateOf(false) }
                         Surface(color = colors.appBg) {
                             Column(Modifier.width(width.dp).padding(20.dp)) {
@@ -148,6 +150,16 @@ class ProductsListControlsTest {
                                     onRefresh = {
                                         refreshCount++
                                         refreshing = true
+                                    },
+                                )
+                                ProductSearchControls(
+                                    colors = colors,
+                                    search = "",
+                                    sort = sort,
+                                    onSearchChange = {},
+                                    onSortChange = {
+                                        sorts.add(it)
+                                        sort = it
                                     },
                                 )
                                 ProductFilterChips(colors, selected) {
@@ -181,6 +193,15 @@ class ProductsListControlsTest {
             .outputStream().use { stream ->
                 assertTrue(composeRule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, stream))
             }
+        val sortButton = composeRule.onNodeWithContentDescription("Sortuj")
+        sortButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText("Domyślnie").assertIsSelected()
+        composeRule.onNodeWithText("Cena od najwyższej").performClick()
+        sortButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Cena od najwyższej"))
+            .performClick()
+        composeRule.onNodeWithText("Cena od najwyższej").assertIsSelected().performClick()
+        composeRule.runOnIdle { assertEquals(listOf(MobileProductSort.PRICE_DESC), sorts) }
+
         MobileProductFilter.entries.forEach { filter ->
             composeRule.onNodeWithText(filter.label).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         }

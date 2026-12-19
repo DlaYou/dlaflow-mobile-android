@@ -111,7 +111,7 @@ class DashboardFeatureScreenTest {
     }
 
     @Test
-    fun refreshingShowsSkeletonInsteadOfStaleContent() {
+    fun refreshingKeepsDashboardContentVisible() {
         setDashboard(
             state = DashboardUiState(
                 contentState = DlaFlowUiState.Content(dashboardContent()),
@@ -121,7 +121,7 @@ class DashboardFeatureScreenTest {
         )
 
         composeRule.onNodeWithText("Odświeżamy dane").assertDoesNotExist()
-        composeRule.onNodeWithText("PRZYCHÓD").assertDoesNotExist()
+        composeRule.onNodeWithText("PRZYCHÓD").assertIsDisplayed()
         composeRule.onNodeWithText("Ponów").assertDoesNotExist()
     }
 
@@ -230,7 +230,7 @@ class DashboardFeatureScreenTest {
         composeRule.onNodeWithText("7 dni").performClick().assertIsSelected()
         composeRule.onNodeWithText("150,00", substring = true).assertIsDisplayed()
         composeRule.runOnIdle { state.value = state.value.copy(isRefreshing = true) }
-        composeRule.onNodeWithTag("dashboard_revenue_panel").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard_revenue_panel").assertIsDisplayed()
         composeRule.runOnIdle { state.value = state.value.copy(isRefreshing = false) }
         composeRule.onNodeWithText("7 dni").assertIsSelected()
         composeRule.onNodeWithText("150,00", substring = true).assertIsDisplayed()

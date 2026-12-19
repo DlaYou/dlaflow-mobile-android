@@ -8,6 +8,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,12 +28,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,6 +81,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -182,11 +187,12 @@ internal fun DlaFlowHeaderIconButton(
     contentDescription: String,
     enabled: Boolean = true,
     outlined: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val shape = if (outlined) RoundedCornerShape(DlaFlowDimensions.controlRadius) else CircleShape
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(DlaFlowDimensions.minimumTouchTarget)
             .clip(shape)
             .then(if (outlined) Modifier.background(colors.surface).border(1.dp, colors.border, shape) else Modifier)
@@ -423,6 +429,46 @@ internal fun DlaFlowSkeletonBlock(
 }
 
 @Composable
+internal fun DlaFlowLoadingIndicator(
+    colors: DlaFlowComposeColors,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.widthIn(max = 320.dp),
+        color = colors.surface,
+        shape = RoundedCornerShape(DlaFlowDimensions.panelRadius),
+        border = BorderStroke(DlaFlowDimensions.borderWidth, colors.borderSubtle),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(DlaFlowDimensions.inlineGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(24.dp).clip(CircleShape).background(colors.primarySoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp).clearAndSetSemantics {},
+                    color = colors.primary,
+                    strokeWidth = 2.dp,
+                )
+            }
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f, fill = false),
+                color = colors.textStrong,
+                fontFamily = DlaFlowInter,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun DlaFlowStateCard(
     colors: DlaFlowComposeColors,
     icon: ImageVector,
@@ -482,26 +528,26 @@ internal fun DlaFlowMetricBox(
             .clip(RoundedCornerShape(DlaFlowDimensions.controlRadius))
             .background(colors.surfaceSubtle)
             .border(DlaFlowDimensions.borderWidth, colors.borderSubtle, RoundedCornerShape(DlaFlowDimensions.controlRadius))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = colors.textMuted, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(label, color = colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (editable && editLabel.isNotBlank()) {
-                Text(editLabel, color = colors.primary, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(editLabel, color = colors.primary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
         }
         Spacer(Modifier.height(2.dp))
         Text(
             value,
             color = valueColor,
-            fontSize = 12.5.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (note != null) {
             Spacer(Modifier.height(1.dp))
-            Text(note, color = colors.textMuted, fontSize = 8.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(note, color = colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }
 }
@@ -1180,6 +1226,70 @@ internal fun DlaFlowNotificationRow(
 }
 
 @Composable
+internal fun DlaFlowNotificationInboxRow(
+    colors: DlaFlowComposeColors,
+    title: String,
+    description: String,
+    tone: String,
+    occurredLabel: String,
+    unreadLabel: String?,
+    onClick: () -> Unit,
+) {
+    val unread = unreadLabel != null
+    val shape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
+    val toneColor = notificationPresentationToneColor(colors, tone)
+
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(min = DlaFlowDimensions.minimumTouchTarget)
+            .clip(shape)
+            .background(colors.surface)
+            .border(DlaFlowDimensions.borderWidth, if (unread) colors.primarySoftBorder else colors.border, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { unreadLabel?.let { stateDescription = it } }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        DlaFlowNotificationToneIcon(notificationPresentationIcon(title, description), toneColor)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = title,
+                color = colors.textStrong,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold,
+            )
+            if (description.isNotBlank()) {
+                Text(
+                    text = description,
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (occurredLabel.isNotBlank()) {
+                Text(
+                    text = occurredLabel,
+                    color = colors.textMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+        }
+        if (unread) {
+            Box(Modifier.padding(top = 5.dp).size(7.dp).background(colors.primary, CircleShape))
+        }
+    }
+}
+
+
+@Composable
 internal fun DlaFlowNotificationEmptyRow(
     colors: DlaFlowComposeColors,
     title: String,
@@ -1228,7 +1338,7 @@ private fun notificationPresentationToneColor(colors: DlaFlowComposeColors, tone
     return when (tone.lowercase(Locale.ROOT)) {
         "error" -> colors.danger
         "success" -> colors.success
-        "warning" -> colors.warning
+        "warning", "attention" -> colors.warning
         else -> colors.primary
     }
 }

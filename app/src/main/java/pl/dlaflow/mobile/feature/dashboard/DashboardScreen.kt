@@ -102,7 +102,7 @@ internal fun DashboardFeatureScreen(
                         layout = layout,
                         loading = content == null,
                     )
-                    if (surface.isRefreshing || content == null) {
+                    if (content == null) {
                         DashboardLoadingSkeleton(colors, layout)
                     } else {
                         surface.notice?.let { notice ->

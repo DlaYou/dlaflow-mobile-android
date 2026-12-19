@@ -2,6 +2,7 @@ package pl.dlaflow.mobile.feature.products
 
 import pl.dlaflow.mobile.MOBILE_PRODUCT_QUICK_EDIT_MAX_PRICE
 import pl.dlaflow.mobile.MOBILE_PRODUCT_QUICK_EDIT_MAX_STOCK
+import pl.dlaflow.mobile.MobileProductSort
 import pl.dlaflow.mobile.core.state.DlaFlowUiMessage
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
 
@@ -10,6 +11,7 @@ internal enum class ProductsFilter { ALL, LOW_STOCK, NO_IMAGE, HAS_VARIANTS }
 internal data class ProductsQuery(
     val search: String = "",
     val filter: ProductsFilter = ProductsFilter.ALL,
+    val sort: MobileProductSort = MobileProductSort.DEFAULT,
 )
 
 internal enum class ProductStatusTone { SUCCESS, WARNING, DANGER, NEUTRAL }
@@ -163,6 +165,7 @@ internal sealed interface ProductsOperation {
 internal sealed interface ProductsAction {
     data class SearchChanged(val search: String) : ProductsAction
     data class FilterChanged(val filter: ProductsFilter) : ProductsAction
+    data class SortChanged(val sort: MobileProductSort) : ProductsAction
     data object Refresh : ProductsAction
     data object LoadMore : ProductsAction
     data class ToggleVariants(val productId: String) : ProductsAction

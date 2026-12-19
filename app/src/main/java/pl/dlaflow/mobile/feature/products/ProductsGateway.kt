@@ -27,7 +27,13 @@ internal class MobileApiProductsGateway(
     private val clientProvider: () -> MobileApiClient,
 ) : ProductsGateway {
     override fun loadPage(token: String, query: ProductsQuery, cursor: String?): ProductsContent =
-        clientProvider().listProducts(token, query.search, query.filter.toMobileProductFilter(), cursor).toProductsContent()
+        clientProvider().listProducts(
+            token = token,
+            search = query.search,
+            filter = query.filter.toMobileProductFilter(),
+            cursor = cursor,
+            sort = query.sort,
+        ).toProductsContent()
 
     override fun loadVariants(token: String, productId: String, parentThumbnailUrl: String): List<ProductVariant> =
         clientProvider().listProductVariants(token, productId).toProductVariants(

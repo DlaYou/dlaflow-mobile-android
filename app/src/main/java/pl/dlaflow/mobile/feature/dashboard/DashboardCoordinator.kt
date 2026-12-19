@@ -9,6 +9,7 @@ internal class DashboardCoordinator(
     private val postToMain: (() -> Unit) -> Unit,
     private val onFeedback: (DashboardFeedback) -> Unit,
     private val onUnauthorized: (Throwable, Boolean) -> Unit,
+    private val onLoadFinished: () -> Unit = {},
 ) {
     fun refresh(
         token: String,
@@ -23,8 +24,9 @@ internal class DashboardCoordinator(
                 gateway.load(token).toDashboardContent()
             }.onSuccess { content ->
                 postToMain {
-                    if (stateHolder.acceptSuccess(request, content) && showFeedback) {
-                        onFeedback(DashboardFeedback.REFRESHED)
+                    if (stateHolder.acceptSuccess(request, content)) {
+                        if (showFeedback) onFeedback(DashboardFeedback.REFRESHED)
+                        onLoadFinished()
                     }
                 }
             }.onFailure { error ->
@@ -68,6 +70,8 @@ internal class DashboardCoordinator(
     }
 
     private fun emitFailureFeedbackIfAccepted(accepted: Boolean, showFeedback: Boolean) {
-        if (accepted && showFeedback) onFeedback(DashboardFeedback.LOAD_FAILED)
+        if (!accepted) return
+        if (showFeedback) onFeedback(DashboardFeedback.LOAD_FAILED)
+        onLoadFinished()
     }
 }
