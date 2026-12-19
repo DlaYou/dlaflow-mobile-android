@@ -317,9 +317,10 @@ $manifest = [ordered] @{
   minSupportedVersionCode = $MinSupportedVersionCode
   releaseTitle = $ReleaseTitle
   releaseNotes = @(
-    "Wiadomości mają nowy wygląd skrzynki i rozmów. W rozmowie dolne menu wraca po przewinięciu do góry.",
-    "Z listy i szczegółów zamówienia otworzysz powiązane przesyłki i rozmowy. Daty wysyłki i dostawy mają ten sam układ w obu widokach.",
-    "Po powrocie do aplikacji dane odświeżają się w tle. Przy pełnym starcie logo płynnie przechodzi w ekran ładowania."
+    "Produkty mają nowe karty z większymi zdjęciami. Możesz sortować katalog po nazwie, cenie i stanie magazynowym.",
+    "Powiadomienia mają nowe karty i filtry. Nieprzeczytane wpisy są wyróżnione.",
+    "Numery zamówień są wyświetlane bez zer z przodu. W szczegółach po wysyłce nadal widać pierwotny termin wysyłki.",
+    "Ekrany ładowania, utraty połączenia i aktualizacji mają wygląd dopasowany do pulpitu."
   )
   releasedAt = (Get-Date).ToUniversalTime().ToString("o")
   sha256 = $sha256
