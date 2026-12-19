@@ -13,7 +13,7 @@ internal class DashboardStateHolder {
     private var nextRequestId = 0L
     private var activeSessionKey: String? = null
 
-    fun beginLoad(sessionKey: String): DashboardLoadRequest {
+    fun beginLoad(sessionKey: String, showProgress: Boolean = true): DashboardLoadRequest {
         val request = DashboardLoadRequest(
             requestId = ++nextRequestId,
             sessionKey = sessionKey,
@@ -22,7 +22,7 @@ internal class DashboardStateHolder {
         activeSessionKey = sessionKey
         state = DashboardUiState(
             contentState = content?.let { DlaFlowUiState.Content(it) } ?: DlaFlowUiState.Loading,
-            isRefreshing = content != null,
+            isRefreshing = content != null && showProgress,
             activeRequestId = request.requestId,
         )
         return request

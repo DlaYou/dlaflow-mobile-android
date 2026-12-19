@@ -235,12 +235,14 @@ internal data class OrdersListRequest(
     val query: OrdersQuery,
     val offset: Int,
     val mode: OrdersListLoadMode,
+    val retainedItemCount: Int? = null,
 )
 
 internal data class OrdersDetailRequest(
     val requestId: Long,
     internal val sessionKey: String,
     val orderNumber: String,
+    val retainContent: Boolean = false,
 )
 
 internal class OrdersFolderChange(

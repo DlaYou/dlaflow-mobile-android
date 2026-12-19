@@ -12,6 +12,36 @@ import pl.dlaflow.mobile.core.state.DlaFlowUiState
 
 class MessagesCoordinatorTest {
     @Test
+    fun `returning refreshes the hidden inbox and thread without marking it read`() {
+        val harness = Harness().apply { visible = false }
+        val query = MessagesQuery(search = "Temat")
+        harness.gateway.pages += page(item("thread-1")).copy(nextCursor = "old-page")
+        harness.gateway.pages += page(item("thread-2"))
+        harness.gateway.details += detail(messages = listOf(bubble("original")), nextCursor = null)
+        harness.coordinator.open("session-a", query)
+        harness.runAll()
+        harness.coordinator.loadMore("session-a")
+        harness.runAll()
+        harness.coordinator.openThread("session-a", "thread-1")
+        harness.runAll()
+
+        harness.gateway.pages += page(item("thread-1").copy(subject = "Nowy temat")).copy(nextCursor = "new-page")
+        harness.gateway.pages += page(item("thread-2"))
+        harness.gateway.details += detail(messages = listOf(bubble("original"), bubble("new")), nextCursor = null)
+        harness.coordinator.refreshOnForeground("session-a")
+        assertFalse(harness.holder.state.isRefreshing)
+        assertEquals(listOf("original"), harness.holder.state.detailContentOrNull()?.messages?.map { it.id })
+        harness.runAll()
+
+        assertEquals(query, harness.holder.state.query)
+        assertEquals(listOf("thread-1", "thread-2"), harness.holder.state.listContentOrNull()?.items?.map { it.id })
+        assertEquals("Nowy temat", harness.holder.state.listContentOrNull()?.items?.first()?.subject)
+        assertEquals(MessagesRoute.Detail("thread-1"), harness.holder.state.route)
+        assertEquals(listOf("original", "new"), harness.holder.state.detailContentOrNull()?.messages?.map { it.id })
+        assertTrue(harness.gateway.readThreads.isEmpty())
+    }
+
+    @Test
     fun `opening an unread thread marks it read after detail has loaded`() {
         val harness = Harness()
         harness.gateway.details += detail()

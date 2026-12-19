@@ -33,9 +33,10 @@ internal class NotificationsStateHolder {
         state = state.copy(selectedFilter = filter)
     }
 
-    fun beginLoad(sessionKey: String): NotificationsLoadRequest? {
+    fun beginLoad(sessionKey: String, onForegroundReturn: Boolean = false): NotificationsLoadRequest? {
         if (state.isMarkingRead || pendingMutationUnauthorizedRequestId != null) return null
-        return startLoad(sessionKey)
+        if (onForegroundReturn && (state.activeLoadRequestId != null || pendingLoadUnauthorizedRequestId != null)) return null
+        return startLoad(sessionKey, silent = onForegroundReturn)
     }
 
     fun acceptLoadSuccess(request: NotificationsLoadRequest, content: NotificationsContent): Boolean {
@@ -106,7 +107,7 @@ internal class NotificationsStateHolder {
         if (pendingLoadUnauthorizedRequestId != request.requestId) return null
         pendingLoadUnauthorizedRequestId = null
         if (state.isMarkingRead || pendingMutationUnauthorizedRequestId != null) return null
-        return startLoad(request.sessionKey)
+        return startLoad(request.sessionKey, silent = request.silent)
     }
 
     fun acceptLoadSessionUnconfirmed(
@@ -250,14 +251,14 @@ internal class NotificationsStateHolder {
         state = NotificationsUiState()
     }
 
-    private fun startLoad(sessionKey: String): NotificationsLoadRequest {
-        val request = NotificationsLoadRequest(++nextLoadRequestId, sessionKey)
+    private fun startLoad(sessionKey: String, silent: Boolean): NotificationsLoadRequest {
+        val request = NotificationsLoadRequest(++nextLoadRequestId, sessionKey, silent)
         val content = state.canonicalContentOrNull()
         activeLoadSessionKey = sessionKey
         pendingLoadUnauthorizedRequestId = null
         state = state.copy(
             notificationsState = content?.let { DlaFlowUiState.Content(it) } ?: DlaFlowUiState.Loading,
-            isRefreshing = content != null,
+            isRefreshing = content != null && !silent,
             activeLoadRequestId = request.requestId,
             transientMessage = null,
         )

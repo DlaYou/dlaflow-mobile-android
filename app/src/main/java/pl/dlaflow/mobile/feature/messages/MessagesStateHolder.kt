@@ -57,15 +57,23 @@ internal class MessagesStateHolder {
         return request
     }
 
-    fun beginListRefresh(sessionKey: String, preserveMessage: Boolean = false): MessagesListRequest {
+    fun beginForegroundListRefresh(sessionKey: String): MessagesListRequest? {
+        if (state.activeListRequestId != null || state.activeMutationRequestId != null ||
+            pendingListUnauthorizedRequestId != null || pendingBulkRetry() != null
+        ) return null
+        return beginListRefresh(sessionKey, preserveMessage = true, preserveLoadedRange = true)
+    }
+
+    fun beginListRefresh(sessionKey: String, preserveMessage: Boolean = false, preserveLoadedRange: Boolean = false): MessagesListRequest {
         listSyncGapCursor = null
         listSyncItems = emptyList()
         val content = state.listContentOrNull()
         val request = newListRequest(sessionKey, state.query, null, MessagesListLoadMode.REFRESH)
+            .copy(retainedItemCount = if (preserveLoadedRange) content?.items.orEmpty().size else null)
         state = state.copy(
             listState = content?.let { DlaFlowUiState.Content(it) } ?: DlaFlowUiState.Loading,
             autoSyncPaused = false,
-            isRefreshing = content != null,
+            isRefreshing = content != null && !preserveLoadedRange,
             isLoadingMore = false,
             activeListRequestId = request.requestId,
             transientMessage = state.transientMessage.takeIf { preserveMessage },
@@ -136,6 +144,10 @@ internal class MessagesStateHolder {
             accepted = accepted.copy(items = accepted.items.mapNotNull { item ->
                 if (item.id !in checkedIds) item else snapshots[item.id]?.let { item.copy(readAt = it.readAt, status = it.status) }
             }.filter { state.query.filter != MessagesFilter.UNREAD || it.isUnread })
+        }
+        if (request.retainedItemCount != null) {
+            consumedListCursors.clear()
+            nextReadSnapshotOffset = 0
         }
         request.cursor?.takeIf { request.mode == MessagesListLoadMode.LOAD_MORE }?.let {
             inFlightListCursors -= it
@@ -243,10 +255,13 @@ internal class MessagesStateHolder {
         return startDetail(sessionKey, current.id, null, MessagesDetailLoadMode.REFRESH)
     }
 
-    fun beginSilentDetailSync(sessionKey: String): MessagesDetailRequest? {
-        if (state.autoSyncPaused || state.activeListRequestId != null || state.activeDetailRequestId != null || state.activeMutationRequestId != null) return null
-        val current = state.detailContentOrNull() ?: return null
-        return startDetail(sessionKey, current.id, null, MessagesDetailLoadMode.SYNC)
+    fun beginSilentDetailSync(sessionKey: String, onForegroundReturn: Boolean = false): MessagesDetailRequest? {
+        if ((!onForegroundReturn && (state.autoSyncPaused || state.activeListRequestId != null)) ||
+            state.activeDetailRequestId != null || state.activeMutationRequestId != null || pendingDetailUnauthorizedRequestId != null
+        ) return null
+        val route = state.route as? MessagesRoute.Detail ?: return null
+        if (!onForegroundReturn && state.detailContentOrNull() == null) return null
+        return startDetail(sessionKey, route.threadId, null, MessagesDetailLoadMode.SYNC)
     }
 
     fun pauseSilentSync(request: MessagesListRequest): Boolean {
@@ -285,7 +300,7 @@ internal class MessagesStateHolder {
             }
             content.copy(
                 messages = (updated + content.messages.filter { it.id in incoming }).distinctBy(MessageBubble::id),
-                nextCursor = current?.nextCursor,
+                nextCursor = if (current == null) content.nextCursor else current.nextCursor,
             )
         } else if (request.mode == MessagesDetailLoadMode.LOAD_MORE) {
             mergeDetailPages(state.detailContentOrNull(), content)

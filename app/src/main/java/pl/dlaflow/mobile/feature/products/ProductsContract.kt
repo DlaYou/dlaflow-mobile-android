@@ -135,6 +135,7 @@ internal data class ProductsListRequest(
     val query: ProductsQuery,
     val cursor: String?,
     val mode: ProductsListLoadMode,
+    val retainedItemCount: Int? = null,
 )
 
 internal data class ProductsVariantsRequest(
@@ -142,6 +143,7 @@ internal data class ProductsVariantsRequest(
     internal val sessionKey: String,
     val productId: String,
     val parentThumbnailUrl: String,
+    val retainContent: Boolean = false,
 )
 
 internal data class ProductsQuickEditRequest(

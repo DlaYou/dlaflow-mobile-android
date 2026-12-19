@@ -16,6 +16,27 @@ class MobileDataRefreshSourceBoundaryTest {
     }
 
     @Test
+    fun `a stopped connected activity refreshes all feature data once on resume`() {
+        val source = File("src/main/java/pl/dlaflow/mobile/MainActivity.kt").readText()
+        val stop = source.substringAfter("override fun onStop()").substringBefore("override fun onActivityResult")
+        val resume = source.substringAfter("override fun onResume()").substringBefore("override fun onPause()")
+        val refresh = source.substringAfter("private fun refreshAfterReturningToApp").substringBefore("private fun refreshCurrentTab")
+
+        assertTrue(stop.contains("refreshAfterBackground = !isChangingConfigurations"))
+        assertTrue(resume.indexOf("refreshAfterBackground = false") in 0 until resume.indexOf("if (shouldRefresh)"))
+        assertTrue(resume.contains("if (shouldRefresh) session?.let(::refreshAfterReturningToApp)"))
+        listOf(
+            "refreshDashboardIfIdle()",
+            "ordersCoordinator.refreshOnForeground(token)",
+            "productsCoordinator.refreshOnForeground(token)",
+            "messagesCoordinator.refreshOnForeground(token)",
+            "notificationsCoordinator.refresh(token",
+            "photoTasksCoordinator.refresh(token)",
+            "refreshConnectedAccount(activeSession)",
+        ).forEach { assertTrue(it, refresh.contains(it)) }
+    }
+
+    @Test
     fun `tab changes keep cached data and leave refresh to explicit actions`() {
         val source = File("src/main/java/pl/dlaflow/mobile/MainActivity.kt").readText()
 

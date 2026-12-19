@@ -36,12 +36,13 @@ internal class OrdersStateHolder {
         return request
     }
 
-    fun beginListRefresh(sessionKey: String): OrdersListRequest {
+    fun beginListRefresh(sessionKey: String, preserveLoadedRange: Boolean = false): OrdersListRequest {
         val content = state.listContentOrNull()
         val request = newListRequest(sessionKey, state.query, offset = 0, OrdersListLoadMode.REFRESH)
+            .copy(retainedItemCount = if (preserveLoadedRange) content?.items.orEmpty().size else null)
         state = state.copy(
             listState = content?.let { DlaFlowUiState.Content(it) } ?: DlaFlowUiState.Loading,
-            isRefreshing = content != null,
+            isRefreshing = content != null && !preserveLoadedRange,
             isLoadingMore = false,
             activeListRequestId = request.requestId,
             transientMessage = null,
@@ -64,20 +65,22 @@ internal class OrdersStateHolder {
         return request
     }
 
-    fun beginDetailLoad(sessionKey: String, orderNumber: String): OrdersDetailRequest {
+    fun beginDetailLoad(sessionKey: String, orderNumber: String, retainContent: Boolean = false): OrdersDetailRequest {
         val request = OrdersDetailRequest(
             requestId = ++nextDetailRequestId,
             sessionKey = sessionKey,
             orderNumber = orderNumber,
+            retainContent = retainContent,
         )
         activeDetailSessionKey = sessionKey
         pendingDetailUnauthorizedRequestId = null
+        val retained = state.detailState.takeIf { retainContent && state.route == OrdersRoute.Detail(orderNumber) }
         state = state.copy(
             route = OrdersRoute.Detail(orderNumber),
-            detailState = DlaFlowUiState.Loading,
+            detailState = retained ?: DlaFlowUiState.Loading,
             activeDetailRequestId = request.requestId,
             transientMessage = null,
-            folderChangeMessage = null,
+            folderChangeMessage = state.folderChangeMessage.takeIf { retainContent },
         )
         return request
     }
@@ -176,9 +179,10 @@ internal class OrdersStateHolder {
         return true
     }
 
-    fun acceptDetailFailure(request: OrdersDetailRequest, message: DlaFlowUiMessage): Boolean {
+    fun acceptDetailFailure(request: OrdersDetailRequest, message: DlaFlowUiMessage, keepOnRefresh: Boolean = false): Boolean {
         if (!matches(request)) return false
-        finishDetail(DlaFlowUiState.Error(message))
+        val retained = state.detailContentOrNull().takeIf { request.retainContent && keepOnRefresh }
+        finishDetail(retained?.let { DlaFlowUiState.Content(it) } ?: DlaFlowUiState.Error(message))
         return true
     }
 

@@ -90,6 +90,7 @@ private fun List<NotificationItem>.filteredBy(filter: NotificationFilter): List<
 internal data class NotificationsLoadRequest(
     val requestId: Long,
     internal val sessionKey: String,
+    val silent: Boolean = false,
 )
 
 internal data class NotificationsMutationRequest(

@@ -15,7 +15,7 @@ internal class DashboardCoordinator(
         showFeedback: Boolean,
         allowUnauthorizedRetry: Boolean = true,
     ) {
-        val request = stateHolder.beginLoad(token)
+        val request = stateHolder.beginLoad(token, showProgress = showFeedback)
         if (showFeedback) onFeedback(DashboardFeedback.REFRESHING)
 
         executor.execute {

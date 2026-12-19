@@ -1,6 +1,7 @@
 package pl.dlaflow.mobile.feature.orders
 
 import java.util.concurrent.Executor
+import pl.dlaflow.mobile.core.network.refreshLoadedPages
 import pl.dlaflow.mobile.core.network.MobileApiException
 
 internal enum class OrdersFeedback {
@@ -16,8 +17,9 @@ internal enum class OrdersFeedback {
 internal sealed interface OrdersLoadOperation {
     data class ListReset(val query: OrdersQuery) : OrdersLoadOperation
     data object ListRefresh : OrdersLoadOperation
+    data object ForegroundListRefresh : OrdersLoadOperation
     data object LoadMore : OrdersLoadOperation
-    data class Detail(val orderNumber: String) : OrdersLoadOperation
+    data class Detail(val orderNumber: String, val retainContent: Boolean = false) : OrdersLoadOperation
 }
 
 internal class OrdersCoordinator(
@@ -49,14 +51,25 @@ internal class OrdersCoordinator(
         token: String,
         showFeedback: Boolean,
         allowUnauthorizedRetry: Boolean = true,
+        preserveLoadedRange: Boolean = false,
     ) {
         executeList(
             token = token,
-            request = stateHolder.beginListRefresh(token),
-            operation = OrdersLoadOperation.ListRefresh,
+            request = stateHolder.beginListRefresh(token, preserveLoadedRange),
+            operation = if (preserveLoadedRange) OrdersLoadOperation.ForegroundListRefresh else OrdersLoadOperation.ListRefresh,
             showFeedback = showFeedback,
             allowUnauthorizedRetry = allowUnauthorizedRetry,
         )
+    }
+
+    fun refreshOnForeground(token: String) {
+        val state = stateHolder.state
+        if (state.isChangingFolder) return
+        if (state.activeListRequestId == null) refreshList(token, showFeedback = false, preserveLoadedRange = true)
+        val detail = state.route as? OrdersRoute.Detail ?: return
+        if (state.activeDetailRequestId == null) {
+            loadDetail(token, detail.orderNumber, showFeedback = false, retainContent = true)
+        }
     }
 
     fun loadMore(
@@ -80,9 +93,10 @@ internal class OrdersCoordinator(
         orderNumber: String,
         showFeedback: Boolean,
         allowUnauthorizedRetry: Boolean = true,
+        retainContent: Boolean = false,
     ) {
-        val request = stateHolder.beginDetailLoad(token, orderNumber)
-        val operation = OrdersLoadOperation.Detail(orderNumber)
+        val request = stateHolder.beginDetailLoad(token, orderNumber, retainContent)
+        val operation = OrdersLoadOperation.Detail(orderNumber, retainContent)
         if (showFeedback) onFeedback(OrdersFeedback.DETAIL_LOADING)
         executor.execute {
             runCatching {
@@ -126,18 +140,26 @@ internal class OrdersCoordinator(
                 allowUnauthorizedRetry = false,
             )
 
+            OrdersLoadOperation.ForegroundListRefresh -> {
+                if (stateHolder.state.activeListRequestId == null) {
+                    refreshList(token, showFeedback = false, allowUnauthorizedRetry = false, preserveLoadedRange = true)
+                }
+            }
+
             OrdersLoadOperation.LoadMore -> loadMore(
                 token = token,
                 showFeedback = showFeedback,
                 allowUnauthorizedRetry = false,
             )
 
-            is OrdersLoadOperation.Detail -> loadDetail(
-                token = token,
-                orderNumber = operation.orderNumber,
-                showFeedback = showFeedback,
-                allowUnauthorizedRetry = false,
-            )
+            is OrdersLoadOperation.Detail -> {
+                if (!operation.retainContent || (stateHolder.state.route == OrdersRoute.Detail(operation.orderNumber) &&
+                        stateHolder.state.activeDetailRequestId == null)
+                ) {
+                    loadDetail(token, operation.orderNumber, showFeedback && !operation.retainContent,
+                        allowUnauthorizedRetry = false, retainContent = operation.retainContent)
+                }
+            }
         }
     }
 
@@ -184,7 +206,11 @@ internal class OrdersCoordinator(
         if (showFeedback) onFeedback(OrdersFeedback.LIST_LOADING)
         executor.execute {
             runCatching {
-                gateway.loadPage(token, request.query, request.offset)
+                val first = gateway.loadPage(token, request.query, request.offset)
+                val count = request.retainedItemCount ?: return@runCatching first
+                refreshLoadedPages(first, count, OrdersListContent::items, OrdersListContent::nextOffset,
+                    { it.id }, { gateway.loadPage(token, request.query, it) },
+                    { page, items, next -> page.copy(items = items, nextOffset = next) })
             }.onSuccess { content ->
                 postToMain {
                     if (stateHolder.acceptListSuccess(request, content) && showFeedback) {
@@ -270,7 +296,7 @@ internal class OrdersCoordinator(
             OrdersFailure.NoAccess -> stateHolder.acceptDetailNoAccess(request)
             is OrdersFailure.Offline -> stateHolder.acceptDetailOffline(request, failure.message)
             is OrdersFailure.NotFound -> stateHolder.acceptDetailFailure(request, failure.message)
-            is OrdersFailure.Retryable -> stateHolder.acceptDetailFailure(request, failure.message)
+            is OrdersFailure.Retryable -> stateHolder.acceptDetailFailure(request, failure.message, keepOnRefresh = true)
         }
         if (accepted && showFeedback && failure !is OrdersFailure.Unauthorized) {
             onFeedback(OrdersFeedback.LOAD_FAILED)
