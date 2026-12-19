@@ -1140,11 +1140,11 @@ class MainActivity : ComponentActivity() {
         syncPushInstallation(verifiedSession)
         render()
         setStatus("Telefon jest połączony.")
+        refreshDashboardIfIdle()
         completeSessionTransition {
             requestNotificationPermissionIfNeeded()
             DlaFlowBackgroundSyncService.start(this)
             startPhotoTaskDispatchPolling()
-            refreshDashboardIfIdle()
             notificationsCoordinator.refresh(verifiedSession.token, allowUnauthorizedRetry = false)
             messagesCoordinator.refresh(verifiedSession.token, allowUnauthorizedRetry = false)
             photoTasksCoordinator.refresh(verifiedSession.token)

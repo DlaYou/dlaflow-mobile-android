@@ -33,6 +33,8 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
     private var startupLogoTransitionStarted = false
     private var startupLogoAnimator: TimeAnimator? = null
     private var startupDetailsAnimator: TimeAnimator? = null
+    private var startupExitAnimator: TimeAnimator? = null
+    private var fadeStartupExit = false
     private var finishAfterStartupDetails: (() -> Unit)? = null
     private var loadingStatus = SessionTransitionStage.STARTING.status
     private val easeOut = PathInterpolator(0.23f, 1f, 0.32f, 1f)
@@ -171,6 +173,8 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
         startupLogoAnimator = null
         transition?.cancel()
         cancelStartupDetailsFade()
+        startupExitAnimator?.cancel()
+        startupExitAnimator = null
         statusView.animate().cancel()
         progressFill.animate().cancel()
         animate().cancel()
@@ -194,6 +198,9 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
         animate().cancel()
         progressFill.animate().cancel()
         cancelStartupDetailsFade()
+        startupExitAnimator?.cancel()
+        startupExitAnimator = null
+        fadeStartupExit = fadeStartupDetails
         progressFill.scaleX = stage.fraction
         setLoadingStatus(stage.status, fade = false)
         val fadeDuration = if (fadeStartupDetails && ValueAnimator.areAnimatorsEnabled()) {
@@ -213,24 +220,35 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
     }
 
     private fun fadeInStartupDetails(durationMs: Float) {
+        startupDetailsAnimator = startupFade(
+            durationMs,
+            onProgress = { loadingDetails.alpha = it },
+        ) {
+            startupDetailsAnimator = null
+            val finish = finishAfterStartupDetails
+            finishAfterStartupDetails = null
+            finish?.invoke()
+        }.also { it.start() }
+    }
+
+    private fun startupFade(
+        durationMs: Float,
+        onProgress: (Float) -> Unit,
+        onFinished: () -> Unit,
+    ): TimeAnimator {
         var elapsedMs = 0L
-        val fade = TimeAnimator().apply {
+        return TimeAnimator().apply {
             setTimeListener { animator, _, deltaMs ->
-                // Keep the fade visible when the first Compose render drops frames.
+                // Keep intermediate opacity steps visible when startup drops frames.
                 elapsedMs += deltaMs.coerceIn(0L, 32L)
-                val opacity = (elapsedMs / durationMs).coerceAtMost(1f)
-                loadingDetails.alpha = opacity
-                if (opacity == 1f) {
-                    startupDetailsAnimator = null
+                val progress = (elapsedMs / durationMs).coerceAtMost(1f)
+                onProgress(progress)
+                if (progress == 1f) {
                     animator.cancel()
-                    val finish = finishAfterStartupDetails
-                    finishAfterStartupDetails = null
-                    finish?.invoke()
+                    onFinished()
                 }
             }
         }
-        startupDetailsAnimator = fade
-        fade.start()
     }
 
     private fun cancelStartupDetailsFade() {
@@ -278,10 +296,28 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
             finishAfterStartupDetails = { finishAndHide(onHidden) }
             return
         }
-        animate().alpha(0f).setDuration(260L).withEndAction {
+        if (startupExitAnimator != null) return
+        val onFinished = {
+            startupExitAnimator = null
             visibility = GONE
             onHidden?.invoke()
-        }.start()
+            Unit
+        }
+        if (fadeStartupExit) {
+            val durationMs = 520f * animationDurationScale()
+            if (!ValueAnimator.areAnimatorsEnabled() || durationMs <= 0f) {
+                onFinished()
+                return
+            }
+            val startAlpha = alpha
+            startupExitAnimator = startupFade(
+                durationMs,
+                onProgress = { alpha = startAlpha * (1f - it) },
+                onFinished = onFinished,
+            ).also { it.start() }
+        } else {
+            animate().alpha(0f).setDuration(260L).withEndAction { onFinished() }.start()
+        }
     }
 
     private fun progressBackground(colorRes: Int) = GradientDrawable().apply {
