@@ -41,6 +41,39 @@ class DashboardCoordinatorTest {
     }
 
     @Test
+    fun `silent initial load signals readiness only after an accepted response reaches the UI`() {
+        val harness = CoordinatorHarness(
+            gateway = DashboardGateway { dashboardDto(todayRevenue = 512.0) },
+        )
+
+        harness.coordinator.refresh("old-session", showFeedback = false)
+        harness.coordinator.refresh("current-session", showFeedback = false)
+        harness.executor.runNext()
+        harness.executor.runNext()
+        harness.mainQueue.runNext()
+        assertTrue(harness.completedLoads.isEmpty())
+
+        harness.mainQueue.runNext()
+        assertEquals(listOf(harness.holder.state.contentState), harness.completedLoads)
+        assertTrue(harness.completedLoads.single() is DlaFlowUiState.Content)
+        assertTrue(harness.feedback.isEmpty())
+    }
+
+    @Test
+    fun `silent offline load signals readiness for the retry screen`() {
+        val harness = CoordinatorHarness(
+            gateway = DashboardGateway { throw UnknownHostException("offline") },
+        )
+
+        harness.coordinator.refresh("session-a", showFeedback = false)
+        harness.executor.runNext()
+        assertTrue(harness.completedLoads.isEmpty())
+
+        harness.mainQueue.runNext()
+        assertEquals(listOf(DlaFlowUiState.Offline(null)), harness.completedLoads)
+    }
+
+    @Test
     fun `latest refresh wins when callbacks complete out of order`() {
         val harness = CoordinatorHarness(
             gateway = DashboardGateway { session ->
@@ -133,6 +166,7 @@ class DashboardCoordinatorTest {
         harness.mainQueue.runAll()
 
         assertEquals(DashboardUiState(), harness.holder.state)
+        assertTrue(harness.completedLoads.isEmpty())
         assertEquals(1, harness.unauthorizedEvents.size)
         assertSame(currentError, harness.unauthorizedEvents.single().error)
         assertTrue(harness.unauthorizedEvents.single().allowRetry)
@@ -241,6 +275,7 @@ private class CoordinatorHarness(gateway: DashboardGateway) {
     val mainQueue = MainQueue()
     val feedback = mutableListOf<DashboardFeedback>()
     val unauthorizedEvents = mutableListOf<UnauthorizedEvent>()
+    val completedLoads = mutableListOf<DlaFlowUiState<DashboardContent>>()
 
     val coordinator = DashboardCoordinator(
         stateHolder = holder,
@@ -251,6 +286,7 @@ private class CoordinatorHarness(gateway: DashboardGateway) {
         onUnauthorized = { error, allowRetry ->
             unauthorizedEvents += UnauthorizedEvent(error, allowRetry)
         },
+        onLoadFinished = { completedLoads += holder.state.contentState },
     )
 }
 
