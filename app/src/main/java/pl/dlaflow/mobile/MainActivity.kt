@@ -49,6 +49,7 @@ import java.util.concurrent.Executors
 import pl.dlaflow.mobile.app.navigation.MobileAssistantOverlayScreen
 import pl.dlaflow.mobile.app.navigation.MobileAssistantTab
 import pl.dlaflow.mobile.core.network.MobileApiException
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 import pl.dlaflow.mobile.feature.dashboard.DashboardAction
 import pl.dlaflow.mobile.feature.dashboard.DashboardCoordinator
 import pl.dlaflow.mobile.feature.dashboard.DashboardFeedback
@@ -1011,7 +1012,7 @@ class MainActivity : ComponentActivity() {
             val text = if (order == null) {
                 "Brak zamówienia dla ${preview.phone}."
             } else {
-                "${preview.displayName.ifBlank { preview.phone }}\n#${order.orderNumber} | ${order.status} | ${order.productSummary}"
+                "${preview.displayName.ifBlank { preview.phone }}\n#${displayOrderNumber(order.orderNumber)} | ${order.status} | ${order.productSummary}"
             }
             card.addView(label(text, size = 12f, color = theme.strong, bold = order != null, top = 10))
             if (order != null) {

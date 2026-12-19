@@ -14,6 +14,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import java.util.Locale
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 import pl.dlaflow.mobile.feature.notifications.NotificationDestination
 import pl.dlaflow.mobile.feature.notifications.notificationDestinationFor
 
@@ -328,7 +329,7 @@ private fun notifyIfAllowed(context: Context, notificationId: Int, notification:
 
 internal fun callerIdNotificationText(order: MobileCallerIdOrder?): String {
     return listOfNotNull(
-        order?.orderNumber,
+        order?.orderNumber?.let { displayOrderNumber(it, preserveHash = true) },
         order?.status,
         order?.let { "${it.amount} ${it.currency}" },
     ).joinToString(" · ").ifBlank { "Dotknij, aby zobaczyć kartę DlaFlow." }

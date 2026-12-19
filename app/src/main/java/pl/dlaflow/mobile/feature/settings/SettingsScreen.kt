@@ -59,6 +59,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusStrip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowTextField
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 
 @Composable
 internal fun SettingsFeatureScreen(
@@ -391,7 +392,12 @@ private fun SettingsCallerIdActions(
             Spacer(Modifier.height(12.dp))
             Text(
                 preview.primaryOrder?.let { order ->
-                    stringResource(R.string.settings_caller_id_preview_order, preview.displayName.ifBlank { preview.phone }, order.orderNumber, order.status)
+                    stringResource(
+                        R.string.settings_caller_id_preview_order,
+                        preview.displayName.ifBlank { preview.phone },
+                        displayOrderNumber(order.orderNumber),
+                        order.status,
+                    )
                 } ?: stringResource(R.string.settings_caller_id_preview_empty, preview.phone),
                 color = colors.textStrong,
                 fontSize = 13.sp,

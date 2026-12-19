@@ -30,7 +30,9 @@ class MobileBackgroundSyncTest {
             status = "Do wysyłki",
         )
 
-        assertEquals("#00000124 · Do wysyłki · 129.0 zł", callerIdNotificationText(order))
+        assertEquals("#124 · Do wysyłki · 129.0 zł", callerIdNotificationText(order))
+        assertEquals("0 · Do wysyłki · 129.0 zł", callerIdNotificationText(order.copy(orderNumber = "0000")))
+        assertEquals("ORD-001 · Do wysyłki · 129.0 zł", callerIdNotificationText(order.copy(orderNumber = "ORD-001")))
         assertEquals("Dotknij, aby zobaczyć kartę DlaFlow.", callerIdNotificationText(null))
     }
 

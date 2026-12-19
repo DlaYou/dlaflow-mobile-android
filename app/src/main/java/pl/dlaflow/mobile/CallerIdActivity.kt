@@ -22,6 +22,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 
 class CallerIdActivity : Activity() {
     private val autoCloseHandler = Handler(Looper.getMainLooper())
@@ -181,7 +182,7 @@ class CallerIdActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).withLeft(8)
         })
         card.addView(orderMeta)
-        card.addView(twoColumn("#${order.orderNumber}", shortClock(order.lastEventAt), text, muted, top = 8))
+        card.addView(twoColumn("#${displayOrderNumber(order.orderNumber)}", shortClock(order.lastEventAt), text, muted, top = 8))
 
         val commerce = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

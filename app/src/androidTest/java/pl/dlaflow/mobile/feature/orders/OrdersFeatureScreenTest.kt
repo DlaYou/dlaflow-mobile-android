@@ -127,14 +127,18 @@ class OrdersFeatureScreenTest {
     @Test
     fun activeOrderDetailDoesNotOfferMovingToTrash() {
         val actions = mutableListOf<OrdersAction>()
-        val detail = orderDetail("Nowe").copy(canChangeFolder = true, folderOrderId = "internal-order-id")
+        val detail = orderDetail("Nowe").copy(
+            orderNumber = "000000350",
+            canChangeFolder = true,
+            folderOrderId = "internal-order-id",
+        )
         setOrders(
             state = OrdersUiState(route = OrdersRoute.Detail(detail.orderNumber), detailState = DlaFlowUiState.Content(detail)),
             actions = actions,
             screenWidthDp = 412,
         )
 
-        composeRule.onNodeWithText("#ORD-1001").assertIsDisplayed()
+        composeRule.onNodeWithText("#350").assertIsDisplayed()
         composeRule.onNodeWithText("Przenieś do kosza").assertDoesNotExist()
         composeRule.onNodeWithText("Przywróć zamówienie").assertDoesNotExist()
         composeRule.runOnIdle { assertTrue(actions.isEmpty()) }
@@ -518,16 +522,22 @@ class OrdersFeatureScreenTest {
     @Test
     fun orderRowIsAccessibleButtonAndEmitsOpenOrder() {
         val actions = mutableListOf<OrdersAction>()
-        setOrders(contentState(), actions)
+        val content = ordersContent()
+        val order = content.items.single().copy(orderNumber = "000000350")
+        setOrders(
+            contentState().copy(listState = DlaFlowUiState.Content(content.copy(items = listOf(order)))),
+            actions,
+        )
 
         val row = composeRule.onNode(hasText("Klient testowy") and hasClickAction())
         row.performScrollTo()
+        composeRule.onNodeWithText("#350", useUnmergedTree = true).assertIsDisplayed()
         row.assertHeightIsAtLeast(48.dp)
         row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         row.performClick()
 
         composeRule.runOnIdle {
-            assertEquals(listOf(OrdersAction.OpenOrder("ORD-1001")), actions)
+            assertEquals(listOf(OrdersAction.OpenOrder("000000350")), actions)
         }
     }
 
