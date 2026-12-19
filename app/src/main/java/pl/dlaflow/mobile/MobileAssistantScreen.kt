@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -98,6 +100,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,6 +119,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -396,6 +400,10 @@ internal fun MobileAssistantScreen(
     val conversationVisible = selectedTab == MobileAssistantTab.MESSAGES &&
         mobileOverlayScreen == MobileAssistantOverlayScreen.NONE &&
         messagesState.route is MessagesRoute.Detail
+    val conversationScrollState = key(messagesState.route) { rememberScrollState() }
+    val atConversationTop by remember(conversationScrollState) {
+        derivedStateOf { conversationScrollState.value == 0 }
+    }
 
     DlaFlowTheme(dark = dark) { colors ->
         val screenBackground = if (assistantVisible) {
@@ -421,26 +429,33 @@ internal fun MobileAssistantScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (assistantVisible) {
-                    if (conversationVisible) {
-                        if (messagesState.detailContentOrNull() != null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(screenBackground)
-                                    .navigationBarsPadding()
-                                    .imePadding(),
-                            ) {
-                                MessageReplyComposer(colors, messagesState, onMessagesAction, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                            }
-                        }
+                    val bottomBarModifier = if (conversationVisible) {
+                        Modifier
+                            .fillMaxWidth()
+                            .background(screenBackground)
+                            .navigationBarsPadding()
+                            .imePadding()
                     } else {
-                        BottomNavigation(
-                            colors = colors,
-                            selectedTab = selectedTab,
-                            dashboard = dashboard,
-                            messagesUnreadCount = messagesState.listContentOrNull()?.unreadCount ?: dashboard?.kpis?.messages ?: 0,
-                            onSelectTab = onSelectTab,
-                        )
+                        Modifier
+                    }
+                    Column(modifier = bottomBarModifier) {
+                        if (conversationVisible && messagesState.detailContentOrNull() != null) {
+                            MessageReplyComposer(
+                                colors = colors,
+                                state = messagesState,
+                                onAction = onMessagesAction,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        }
+                        if (!conversationVisible || (atConversationTop && WindowInsets.ime.getBottom(LocalDensity.current) == 0)) {
+                            BottomNavigation(
+                                colors = colors,
+                                selectedTab = selectedTab,
+                                dashboard = dashboard,
+                                messagesUnreadCount = messagesState.listContentOrNull()?.unreadCount ?: dashboard?.kpis?.messages ?: 0,
+                                onSelectTab = onSelectTab,
+                            )
+                        }
                     }
                 }
             },
@@ -498,6 +513,8 @@ internal fun MobileAssistantScreen(
                             mobileNotificationsLoading = mobileNotificationsLoading,
                             mobileNotificationFilter = mobileNotificationFilter,
                             messagesState = messagesState,
+                            conversationVisible = conversationVisible,
+                            conversationScrollState = conversationScrollState,
                             settingsState = settingsState,
                             settingsContent = settingsContent,
                             ordersState = ordersState,
@@ -631,6 +648,8 @@ private fun AssistantContent(
     mobileNotificationsLoading: Boolean,
     mobileNotificationFilter: MobileNotificationFilter,
     messagesState: MessagesUiState,
+    conversationVisible: Boolean,
+    conversationScrollState: ScrollState,
     settingsState: SettingsUiState,
     settingsContent: SettingsContent,
     ordersState: OrdersUiState,
@@ -673,10 +692,6 @@ private fun AssistantContent(
     }
     val contentScrollState = rememberScrollState()
     val overlayScrollState = rememberScrollState()
-    val conversationScrollState = key(messagesState.route) { rememberScrollState() }
-    val conversationVisible = selectedTab == MobileAssistantTab.MESSAGES &&
-        mobileOverlayScreen == MobileAssistantOverlayScreen.NONE &&
-        messagesState.route is MessagesRoute.Detail
     val activeScrollState = when {
         mobileOverlayScreen != MobileAssistantOverlayScreen.NONE -> overlayScrollState
         conversationVisible -> conversationScrollState
