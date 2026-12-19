@@ -26,25 +26,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -61,11 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,13 +72,13 @@ import java.time.OffsetDateTime
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowBackHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
+import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
 import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
@@ -91,7 +86,6 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowPrimaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
-import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusBadge
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStateCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnail
@@ -144,9 +138,9 @@ internal fun MessagesFeatureScreen(
     thumbnailLoader: DlaFlowThumbnailLoader,
     onAction: (MessagesAction) -> Unit,
 ) {
-    when (val route = state.route) {
+    when (state.route) {
         MessagesRoute.List -> MessagesInboxScreen(colors, state, onAction)
-        is MessagesRoute.Detail -> MessageThreadDetailScreen(colors, state, route.threadId, thumbnailLoader, onAction)
+        is MessagesRoute.Detail -> MessageThreadDetailScreen(colors, state, thumbnailLoader, onAction)
     }
 }
 
@@ -164,13 +158,6 @@ private fun MessagesInboxScreen(
                 colors = colors,
                 title = "Wiadomości",
                 modifier = Modifier.weight(1f),
-            )
-            DlaFlowHeaderIconButton(
-                colors = colors,
-                icon = Icons.Rounded.Refresh,
-                contentDescription = "Odśwież wiadomości",
-                enabled = !state.isRefreshing && state.activeListRequestId == null && state.listState != DlaFlowUiState.Loading,
-                onClick = { onAction(MessagesAction.Refresh) },
             )
             Box {
                 DlaFlowHeaderIconButton(
@@ -195,36 +182,41 @@ private fun MessagesInboxScreen(
                             onAction(MessagesAction.MarkAllRead)
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.messages_refresh), color = colors.textStrong) },
+                        leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = colors.textMuted) },
+                        enabled = !state.isRefreshing && state.activeListRequestId == null &&
+                            state.listState != DlaFlowUiState.Loading,
+                        onClick = {
+                            actionsMenuOpen = false
+                            onAction(MessagesAction.Refresh)
+                        },
+                    )
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(DlaFlowDimensions.inlineGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             DlaFlowSearchField(
                 colors = colors,
                 value = state.query.search,
-                placeholder = "Szukaj wiadomości...",
-                modifier = Modifier.weight(1f).height(56.dp),
-                singleLine = true,
-                placeholderFontSize = 11.sp,
+                placeholder = stringResource(R.string.messages_search),
+                modifier = Modifier.weight(1f),
+                placeholderFontSize = 14.sp,
                 onValueChange = { onAction(MessagesAction.SearchChanged(it)) },
             )
-            Row(
-                modifier = Modifier
-                    .width(76.dp)
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button) { filtersDialogOpen = true },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                androidx.compose.material3.Icon(Icons.Rounded.Tune, contentDescription = "Filtry", tint = colors.textMuted, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                androidx.compose.material3.Text("Filtry", color = colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
+            DlaFlowHeaderIconButton(
+                colors = colors,
+                icon = Icons.Rounded.Tune,
+                contentDescription = stringResource(R.string.messages_channel_filter),
+                outlined = true,
+                onClick = { filtersDialogOpen = true },
+            )
         }
-        MessagesFilterRow(colors, state, state.query, onAction)
+        MessagesFilterRow(colors, state, state.query, onAction, onOpenChannels = { filtersDialogOpen = true })
         if (filtersDialogOpen) {
             MessagesChannelDialog(
                 colors = colors,
@@ -281,6 +273,7 @@ private fun MessagesFilterRow(
     state: MessagesUiState,
     query: MessagesQuery,
     onAction: (MessagesAction) -> Unit,
+    onOpenChannels: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -298,6 +291,16 @@ private fun MessagesFilterRow(
                 tabStyle = true,
                 count = state.listContentOrNull()?.countFor(filter),
                 onClick = { onAction(MessagesAction.FilterChanged(filter)) },
+            )
+        }
+        if (query.channel != MessagesChannel.ALL) {
+            DlaFlowFilterChip(
+                colors = colors,
+                label = messagesChannelLabel(query.channel),
+                selected = true,
+                modifier = Modifier.width(IntrinsicSize.Max),
+                tabStyle = true,
+                onClick = onOpenChannels,
             )
         }
     }
@@ -359,17 +362,18 @@ private fun MessagesListContent(
         MessagesStateCard(colors, MessagesStateKind.EMPTY_FILTER)
         return
     }
+    val shape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.borderSubtle, RoundedCornerShape(8.dp)),
+            .border(DlaFlowDimensions.borderWidth, colors.borderSubtle, shape),
     ) {
         items.forEachIndexed { index, item ->
-            MessageThreadRow(colors, item, index % 2 == 1, onAction)
+            MessageThreadRow(colors, item, onAction)
             if (index < items.lastIndex) {
-                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+                HorizontalDivider(modifier = Modifier.padding(start = 62.dp), color = colors.borderSubtle)
             }
         }
         val hasMore = state.listContentOrNull()?.nextCursor != null
@@ -379,7 +383,7 @@ private fun MessagesListContent(
                 icon = Icons.Rounded.Refresh,
                 text = if (state.isLoadingMore) "Pobieram..." else "Pokaż więcej",
                 enabled = !state.isLoadingMore,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(DlaFlowDimensions.inlineGap),
                 onClick = { onAction(MessagesAction.LoadMore) },
             )
         }
@@ -390,119 +394,73 @@ private fun MessagesListContent(
 private fun MessageThreadRow(
     colors: DlaFlowComposeColors,
     item: MessageListItem,
-    alternate: Boolean,
     onAction: (MessagesAction) -> Unit,
 ) {
-    val statusBadge = messageStatusBadgeLabel(item.isNew, item.isUnread)
+    val status = messageStatusBadgeLabel(item.isNew, item.isUnread)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (alternate) colors.surfaceSubtle else colors.surface)
+            .defaultMinSize(minHeight = 76.dp)
+            .background(if (item.isUnread) colors.primarySoft else colors.surface)
             .clickable(role = Role.Button) { onAction(MessagesAction.OpenThread(item.id)) }
             .semantics {
                 contentDescription = listOfNotNull(
                     "Rozmowa ${item.customerName}, ${item.subject}",
-                    statusBadge,
+                    status,
                 ).joinToString(", ")
             }
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.Top,
+            .padding(horizontal = DlaFlowDimensions.cardPadding, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (item.isUnread) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .align(Alignment.CenterVertically)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(colors.primary),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(17.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(DlaFlowDimensions.controlRadius))
                 .background(colors.surfaceSubtle)
-                .border(1.dp, if (item.isUnread) colors.primarySoftBorder else colors.borderSubtle, RoundedCornerShape(17.dp))
-                .align(Alignment.CenterVertically)
                 .testTag("message_source_slot"),
             contentAlignment = Alignment.Center,
         ) {
-            MessageSourceMarkVisual(
-                colors = colors,
-                providerId = item.providerId,
-                fallbackLabel = item.providerLabel,
-            )
+            MessageSourceMarkVisual(colors, item.providerId, item.providerLabel)
         }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                androidx.compose.material3.Text(
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
                     text = item.customerName,
                     color = colors.textStrong,
-                    fontFamily = DlaFlowInter,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 15.sp,
+                    fontSize = 14.sp,
+                    fontWeight = if (item.isUnread) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (item.isUnread) {
+                    Box(Modifier.size(6.dp).clip(RoundedCornerShape(DlaFlowDimensions.pillRadius)).background(colors.primary))
+                }
+                Text(
+                    text = messageTimestampLabel(item.lastMessageAt).removePrefix("Dzisiaj, "),
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 108.dp),
+                )
             }
-            androidx.compose.material3.Text(
+            Text(
                 text = item.subject,
-                color = colors.text,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 13.sp,
+                color = colors.textStrong,
+                fontSize = 13.sp,
+                fontWeight = if (item.isUnread) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            item.preview?.let { preview ->
-                androidx.compose.material3.Text(
-                    text = preview.body,
+            item.preview?.body?.takeIf(String::isNotBlank)?.let { preview ->
+                Text(
+                    text = preview,
                     color = colors.textMuted,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 13.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Column(
-            modifier = Modifier
-                .padding(start = 8.dp)
-                .width(94.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            androidx.compose.material3.Text(
-                text = messageTimestampLabel(item.lastMessageAt),
-                color = colors.textMuted,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-            )
-            statusBadge?.let { badge ->
-                androidx.compose.material3.Text(
-                    text = badge,
-                    color = colors.primary,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
                     maxLines = 1,
-                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.primarySoft)
-                        .border(1.dp, colors.primarySoftBorder, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 7.dp, vertical = 4.dp),
                 )
             }
         }
@@ -592,7 +550,6 @@ private fun MessagesListSkeleton(colors: DlaFlowComposeColors) {
 private fun MessageThreadDetailScreen(
     colors: DlaFlowComposeColors,
     state: MessagesUiState,
-    threadId: String,
     thumbnailLoader: DlaFlowThumbnailLoader,
     onAction: (MessagesAction) -> Unit,
 ) {
@@ -606,7 +563,6 @@ private fun MessageThreadDetailScreen(
         DlaFlowUiState.Empty, DlaFlowUiState.NoAccess, is DlaFlowUiState.Error -> {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 MessageDetailHero(colors, detail, onBack = { onAction(MessagesAction.CloseDetail) })
-                MessageDetailMeta(colors, detail)
                 when (detailState) {
                     DlaFlowUiState.Empty -> MessagesStateCard(colors, MessagesStateKind.EMPTY)
                     DlaFlowUiState.NoAccess -> MessagesStateCard(colors, MessagesStateKind.NO_ACCESS)
@@ -651,7 +607,6 @@ private fun MessageDetailContent(
     val retryAction: (() -> Unit)? = state.retryOperation?.let { { onAction(MessagesAction.Retry) } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         MessageDetailHero(colors, detail, onBack = { onAction(MessagesAction.CloseDetail) })
-        MessageDetailMeta(colors, detail)
         if (offline && detail == null) {
             MessagesStateCard(
                 colors = colors,
@@ -660,6 +615,18 @@ private fun MessageDetailContent(
                 onRetry = retryAction,
             )
         } else {
+            detail?.let {
+                val relatedOrder = it.relatedOrder
+                val orderNumber = relatedOrder?.orderNumber?.takeIf(String::isNotBlank)
+                    ?: it.orderNumber?.takeIf(String::isNotBlank)
+                val orderReference = orderNumber ?: relatedOrder?.id?.takeIf(String::isNotBlank)
+                    ?: it.orderId?.takeIf(String::isNotBlank)
+                if (orderReference != null) {
+                    MessageRelatedOrderCard(colors, orderNumber, relatedOrder, thumbnailLoader) {
+                        onAction(MessagesAction.OpenRelatedOrder(orderReference))
+                    }
+                }
+            }
             MessagesTransientNotice(colors, state.transientMessage, retryAction)
             if (state.isLoadingMore) {
                 MessageDetailLoadMoreSkeleton(colors)
@@ -668,208 +635,85 @@ private fun MessageDetailContent(
             detail?.relatedOffer?.let { relatedOffer ->
                 MessageRelatedOfferCard(colors, relatedOffer, thumbnailLoader)
             }
-            detail?.relatedOrder?.let { relatedOrder ->
-                MessageRelatedOrderCard(colors, relatedOrder, thumbnailLoader) {
-                    onAction(MessagesAction.OpenRelatedOrder(relatedOrder.orderNumber.ifBlank { relatedOrder.id }))
-                }
-            }
         }
     }
 }
 
 @Composable
 private fun MessageDetailHero(colors: DlaFlowComposeColors, detail: MessageThreadDetail?, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(colors.surfaceSubtle)
-                .border(1.dp, colors.border, RoundedCornerShape(9.dp))
-                .clickable(role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.material3.Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Wróć do wiadomości", tint = colors.text, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(23.dp)).background(colors.primarySoft),
-            contentAlignment = Alignment.Center,
-        ) {
-            MessageSourceMarkVisual(
-                colors = colors,
-                providerId = detail?.providerId.orEmpty(),
-                fallbackLabel = detail?.providerLabel.orEmpty(),
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            androidx.compose.material3.Text(
-                text = "${detail?.providerLabel ?: "Kanał"} – ${detail?.orderNumber?.let { "Zamówienie #$it" } ?: "Rozmowa"}",
-                color = colors.textStrong,
-                fontSize = 15.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        DlaFlowHeaderIconButton(colors, Icons.Rounded.StarBorder, "Dodaj do ulubionych") {}
-    }
-}
-
-@Composable
-private fun MessageDetailMeta(colors: DlaFlowComposeColors, detail: MessageThreadDetail?) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(72.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(
-            Triple(Icons.Outlined.ShoppingBag, "Zamówienie", detail?.orderNumber?.let { "#$it" } ?: "Brak"),
-            Triple(Icons.Outlined.Person, "Klient", detail?.customerName ?: "Brak"),
-            Triple(Icons.Outlined.CalendarToday, "Data", messageTimestampLabel(detail?.lastMessageAt.orEmpty())),
-        ).forEachIndexed { index, (icon, label, value) ->
-            val columnWeight = if (index == 1) 1.33f else 1f
-            MessageMetaCell(colors, icon, label, value, Modifier.weight(columnWeight))
-            if (index < 2) {
-                Box(Modifier.width(1.dp).height(50.dp).background(colors.borderSubtle))
-            }
-        }
-    }
-}
-
-@Composable
-private fun MessageMetaCell(
-    colors: DlaFlowComposeColors,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(
-                modifier = Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(colors.primarySoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.material3.Icon(icon, null, tint = colors.primary, modifier = Modifier.size(13.dp))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                androidx.compose.material3.Text(label, color = colors.textMuted, fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                androidx.compose.material3.Text(value, color = colors.textStrong, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MessageSubjectCard(colors: DlaFlowComposeColors, detail: MessageThreadDetail?) {
-    DlaFlowCard(colors) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                androidx.compose.material3.Text(detail?.subject ?: "Temat rozmowy", color = colors.textStrong, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                androidx.compose.material3.Text(detail?.messages?.lastOrNull()?.body.orEmpty(), color = colors.textMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            DemoLabel(colors)
-        }
-    }
-}
-
-@Composable
-private fun DemoLabel(colors: DlaFlowComposeColors) {
-    androidx.compose.material3.Text(
-        text = "DEMO",
-        color = colors.danger,
-        fontSize = 8.sp,
-        fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(colors.danger.copy(alpha = 0.12f)).border(1.dp, colors.danger.copy(alpha = 0.45f), RoundedCornerShape(999.dp)).padding(horizontal = 7.dp, vertical = 4.dp),
+    val title = detail?.customerName?.takeIf(String::isNotBlank)
+        ?: detail?.customerLogin?.takeIf(String::isNotBlank)
+        ?: stringResource(R.string.messages_thread_title)
+    val context = listOfNotNull(
+        detail?.providerLabel?.takeIf(String::isNotBlank),
+        detail?.subject?.takeIf(String::isNotBlank),
+    ).joinToString(" • ")
+    DlaFlowBackHeader(
+        colors = colors,
+        title = title,
+        subtitle = context,
+        backContentDescription = stringResource(R.string.messages_thread_back),
+        onBack = onBack,
     )
 }
 
 @Composable
 private fun MessageRelatedOrderCard(
     colors: DlaFlowComposeColors,
-    order: MessageRelatedOrder,
+    orderNumber: String?,
+    order: MessageRelatedOrder?,
     thumbnailLoader: DlaFlowThumbnailLoader,
     onOpenOrder: () -> Unit,
 ) {
-    val item = order.items.firstOrNull()
-    val statusColor = messageOrderStatusColor(colors, order.statusTone, order.statusColor)
-    val price = item?.let {
-        relatedOrderMoney(if (it.lineTotal > 0.0) it.lineTotal else it.unitPrice, order.currency)
-    } ?: relatedOrderMoney(order.amount, order.currency)
-    Column(
+    val item = order?.items?.firstOrNull()
+    val shape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.primarySoft.copy(alpha = 0.45f))
-            .border(1.dp, colors.primarySoftBorder, RoundedCornerShape(8.dp))
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .defaultMinSize(minHeight = 60.dp)
+            .clip(shape)
+            .background(colors.surface)
+            .border(DlaFlowDimensions.borderWidth, colors.borderSubtle, shape)
+            .clickable(role = Role.Button, onClick = onOpenOrder)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Powiązane z zamówieniem", color = colors.textStrong, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(modifier = Modifier.size(52.dp).clip(RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                DlaFlowThumbnail(
-                    colors = colors,
-                    url = item?.image.orEmpty(),
-                    loader = thumbnailLoader,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                    contentDescription = item?.name,
-                )
-                if (item != null && item.quantity > 0) {
-                    Text(
-                        text = "${item.quantity} szt.",
-                        color = Color.White,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(colors.primary)
-                            .padding(horizontal = 5.dp, vertical = 3.dp),
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(item?.name ?: "Zamówienie #${order.orderNumber}", color = colors.textStrong, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("SKU: ${item?.sku?.ifBlank { "brak" } ?: "brak"}", color = colors.textMuted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(price, color = colors.textStrong, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = order.status.ifBlank { "Brak statusu" },
-                    color = statusColor,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(statusColor.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .border(1.dp, colors.primarySoftBorder, RoundedCornerShape(7.dp))
-                        .clickable(role = Role.Button, onClick = onOpenOrder)
-                        .padding(horizontal = 9.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text("Zobacz zamówienie", color = colors.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    androidx.compose.material3.Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.primary, modifier = Modifier.size(15.dp))
-                }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(DlaFlowDimensions.controlRadius))
+                .background(colors.primarySoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!item?.image.isNullOrBlank()) {
+                DlaFlowThumbnail(colors, item?.image.orEmpty(), thumbnailLoader, Modifier.fillMaxWidth().aspectRatio(1f))
+            } else {
+                Icon(Icons.Rounded.ShoppingBag, null, tint = colors.primary, modifier = Modifier.size(19.dp))
             }
         }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = if (orderNumber == null) stringResource(R.string.messages_related_order)
+                    else stringResource(R.string.messages_related_order_number, orderNumber),
+                color = colors.textStrong,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            order?.status?.takeIf(String::isNotBlank)?.let { status ->
+                Text(
+                    text = status,
+                    color = messageOrderStatusColor(colors, order.statusTone, order.statusColor),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -927,11 +771,6 @@ private fun MessageRelatedOfferCard(
     }
 }
 
-private fun relatedOrderMoney(value: Double, currency: String): String =
-    NumberFormat.getCurrencyInstance(Locale("pl", "PL")).apply {
-        currency.takeIf { it.isNotBlank() }?.let { runCatching { java.util.Currency.getInstance(it) }.getOrNull()?.let(::setCurrency) }
-    }.format(value)
-
 private fun messageOrderStatusColor(colors: DlaFlowComposeColors, tone: String, customColor: String): Color {
     return dlaFlowHexColor(customColor) ?: when (tone.trim().lowercase(Locale.ROOT)) {
         "success" -> colors.success
@@ -945,68 +784,55 @@ private fun messageOrderStatusColor(colors: DlaFlowComposeColors, tone: String, 
 
 @Composable
 private fun MessageBubbles(colors: DlaFlowComposeColors, messages: List<MessageBubble>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        messages.forEachIndexed { index, message ->
-            val inbound = message.direction != MessageDirection.OUTBOUND
-            val previous = messages.getOrNull(index - 1)
-            val showInboundAvatar = inbound && (
-                previous == null ||
-                    previous.direction == MessageDirection.OUTBOUND ||
-                    previous.author != message.author
-                )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (inbound) Arrangement.Start else Arrangement.End, verticalAlignment = Alignment.Top) {
-                if (showInboundAvatar) {
-                    Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(19.dp)).background(colors.primarySoft), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.Text("a.", color = colors.primary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        messages.forEach { message ->
+            val outbound = message.direction == MessageDirection.OUTBOUND
+            val shape = if (outbound) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
+                else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (outbound) Arrangement.End else Arrangement.Start,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 440.dp)
+                        .fillMaxWidth(0.86f)
+                        .clip(shape)
+                        .background(if (outbound) colors.primarySoft else colors.surface)
+                        .border(DlaFlowDimensions.borderWidth, if (outbound) colors.primarySoftBorder else colors.borderSubtle, shape)
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        text = if (outbound) stringResource(R.string.messages_reply_author) else message.author,
+                        color = if (outbound) colors.primary else colors.textStrong,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (message.body.isNotBlank()) {
+                        Text(message.body, color = colors.textStrong, fontSize = 14.sp, lineHeight = 20.sp)
                     }
-                    Spacer(Modifier.width(8.dp))
-                } else if (inbound) {
-                    Spacer(Modifier.width(46.dp))
-                }
-                Column(modifier = Modifier.fillMaxWidth(0.88f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (inbound) colors.surface else colors.primarySoft)
-                                .border(1.dp, if (inbound) colors.border else colors.primarySoftBorder, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                androidx.compose.material3.Text(
-                                    text = if (inbound) message.author else "Ty • DlaFlow",
-                                    color = if (inbound) colors.textStrong else colors.primary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                androidx.compose.material3.Text(
-                                    messageTimestampLabel(message.messageAt),
-                                    color = if (inbound) colors.textMuted else colors.primary,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            androidx.compose.material3.Text(message.body, color = colors.text, fontSize = 12.sp, lineHeight = 18.sp)
-                            message.attachments.forEach { attachment ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    androidx.compose.material3.Icon(Icons.Rounded.AttachFile, null, tint = colors.primary, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    androidx.compose.material3.Text(attachment.filename, color = colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            if (message.status.equals("queued", ignoreCase = true)) {
-                                androidx.compose.material3.Text("Wysyłanie...", color = colors.textMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                            }
+                    message.attachments.forEach { attachment ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Rounded.AttachFile, null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                            Text(attachment.filename, color = colors.text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
+                    }
+                    val timestamp = messageTimestampLabel(message.messageAt)
+                    val footer = if (message.status.equals("queued", ignoreCase = true)) {
+                        stringResource(R.string.messages_sending)
+                    } else {
+                        timestamp
+                    }
+                    if (footer.isNotEmpty()) {
+                        Text(
+                            footer,
+                            color = colors.textMuted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.align(Alignment.End),
+                        )
                     }
                 }
             }
@@ -1021,16 +847,20 @@ internal fun MessageReplyComposer(
     onAction: (MessagesAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var body by remember(state.route) { mutableStateOf("") }
-    val enabled = canSendMessageReply(body, state.isSendingReply || state.activeMutationRequestId != null || state.isLoadingMore)
+    var body by rememberSaveable(state.route) { mutableStateOf("") }
+    val enabled = canSendMessageReply(
+        body,
+        state.isSendingReply || state.activeMutationRequestId != null || state.isLoadingMore || state.isRefreshingThread,
+    )
+    val shape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .border(DlaFlowDimensions.borderWidth, colors.border, shape)
+            .padding(start = 14.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
@@ -1043,7 +873,8 @@ internal fun MessageReplyComposer(
                 .heightIn(min = 40.dp, max = 120.dp)
                 .semantics { contentDescription = "Treść odpowiedzi do klienta" }
                 .padding(vertical = 0.dp),
-            textStyle = androidx.compose.ui.text.TextStyle(color = colors.textStrong, fontSize = 12.sp, lineHeight = 17.sp),
+            cursorBrush = SolidColor(colors.primary),
+            textStyle = TextStyle(color = colors.textStrong, fontFamily = DlaFlowInter, fontSize = 14.sp, lineHeight = 20.sp),
             decorationBox = { inner ->
                 Box(
                     modifier = Modifier
@@ -1052,32 +883,18 @@ internal fun MessageReplyComposer(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (body.isBlank()) {
-                        androidx.compose.material3.Text("Napisz wiadomość...", color = colors.textMuted, fontSize = 12.sp)
+                        Text(stringResource(R.string.messages_reply_placeholder), color = colors.textMuted, fontSize = 14.sp)
                     }
                     inner()
                 }
             },
         )
+        Spacer(Modifier.width(8.dp))
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(colors.surfaceSubtle),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.material3.Icon(
-                imageVector = Icons.Rounded.AttachFile,
-                contentDescription = "Dodaj załącznik",
-                tint = colors.textMuted,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (enabled) colors.primary else colors.borderSubtle)
+                .size(DlaFlowDimensions.minimumTouchTarget)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (enabled) colors.primaryDeep else colors.surfaceSubtle)
                 .clickable(enabled = enabled, role = Role.Button) {
                     val requestId = UUID.randomUUID().toString()
                     onAction(MessagesAction.SendReply(body, requestId))
@@ -1087,7 +904,7 @@ internal fun MessageReplyComposer(
         ) {
             androidx.compose.material3.Icon(
                 imageVector = if (state.isSendingReply) Icons.Rounded.Refresh else Icons.AutoMirrored.Rounded.Send,
-                contentDescription = "Wyślij wiadomość",
+                contentDescription = stringResource(R.string.messages_reply_send),
                 tint = if (enabled) Color.White else colors.textMuted,
                 modifier = Modifier.size(18.dp),
             )

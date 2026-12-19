@@ -97,6 +97,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -380,6 +381,9 @@ internal fun MobileAssistantScreen(
     }
     val assistantVisible = route is MobileRoute.Assistant && session != null
     val backAction = mobileAssistantBackAction(route)
+    val conversationVisible = selectedTab == MobileAssistantTab.MESSAGES &&
+        mobileOverlayScreen == MobileAssistantOverlayScreen.NONE &&
+        messagesState.route is MessagesRoute.Detail
 
     DlaFlowTheme(dark = dark) { colors ->
         val screenBackground = if (assistantVisible) {
@@ -405,17 +409,26 @@ internal fun MobileAssistantScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (assistantVisible) {
-                    Column(modifier = Modifier.fillMaxWidth().background(screenBackground)) {
-                        if (selectedTab == MobileAssistantTab.MESSAGES && messagesState.detailContentOrNull() != null && !messagesState.isRefreshingThread) {
-                            MessageReplyComposer(colors, messagesState, onMessagesAction, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    if (conversationVisible) {
+                        if (messagesState.detailContentOrNull() != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(screenBackground)
+                                    .navigationBarsPadding()
+                                    .imePadding(),
+                            ) {
+                                MessageReplyComposer(colors, messagesState, onMessagesAction, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                            }
                         }
-                    BottomNavigation(
-                        colors = colors,
-                        selectedTab = selectedTab,
-                        dashboard = dashboard,
-                        messagesUnreadCount = messagesState.listContentOrNull()?.unreadCount ?: dashboard?.kpis?.messages ?: 0,
-                        onSelectTab = onSelectTab,
-                    )
+                    } else {
+                        BottomNavigation(
+                            colors = colors,
+                            selectedTab = selectedTab,
+                            dashboard = dashboard,
+                            messagesUnreadCount = messagesState.listContentOrNull()?.unreadCount ?: dashboard?.kpis?.messages ?: 0,
+                            onSelectTab = onSelectTab,
+                        )
                     }
                 }
             },
@@ -691,26 +704,36 @@ private fun AssistantContent(
     }
     val contentScrollState = rememberScrollState()
     val overlayScrollState = rememberScrollState()
+    val conversationScrollState = key(messagesState.route) { rememberScrollState() }
+    val conversationVisible = selectedTab == MobileAssistantTab.MESSAGES &&
+        mobileOverlayScreen == MobileAssistantOverlayScreen.NONE &&
+        messagesState.route is MessagesRoute.Detail
+    val activeScrollState = when {
+        mobileOverlayScreen != MobileAssistantOverlayScreen.NONE -> overlayScrollState
+        conversationVisible -> conversationScrollState
+        else -> contentScrollState
+    }
     LaunchedEffect(mobileOverlayScreen) {
         if (mobileOverlayScreen != MobileAssistantOverlayScreen.NONE) overlayScrollState.scrollTo(0)
     }
     val latestMessagesState = rememberUpdatedState(messagesState)
     val latestMessagesAction = rememberUpdatedState(onMessagesAction)
-    LaunchedEffect(selectedTab, mobileOverlayScreen) {
+    LaunchedEffect(selectedTab, mobileOverlayScreen, activeScrollState) {
         if (selectedTab == MobileAssistantTab.MESSAGES && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) {
             while (true) {
                 delay(15_000L)
                 // Defer structural changes until the operator finishes reading/scrolling the list.
-                if (!contentScrollState.isScrollInProgress && (latestMessagesState.value.route is MessagesRoute.Detail || contentScrollState.value == 0)) {
+                if (!activeScrollState.isScrollInProgress && (latestMessagesState.value.route is MessagesRoute.Detail || activeScrollState.value == 0)) {
                     latestMessagesAction.value(MessagesAction.SyncVisible)
                 }
             }
         }
     }
-    LaunchedEffect(selectedTab, messagesState.route) {
+    LaunchedEffect(conversationVisible, conversationScrollState) {
+        if (!conversationVisible) return@LaunchedEffect
         var scrolledAwayFromTop = false
         var scrollWasInProgress = false
-        snapshotFlow { contentScrollState.value to contentScrollState.isScrollInProgress }.collect { (offset, isScrolling) ->
+        snapshotFlow { conversationScrollState.value to conversationScrollState.isScrollInProgress }.collect { (offset, isScrolling) ->
             if (isScrolling) {
                 scrollWasInProgress = true
                 if (offset > 0) {
@@ -771,27 +794,29 @@ private fun AssistantContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(if (mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) contentScrollState else overlayScrollState)
-                .padding(start = 20.dp, top = 0.dp, end = 20.dp, bottom = 10.dp),
+                .verticalScroll(activeScrollState)
+                .padding(start = 20.dp, top = if (conversationVisible) 12.dp else 0.dp, end = 20.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppHeader(
-                colors = colors,
-                status = "Połączono",
-                unreadCount = dashboard?.notificationSummary?.unreadCount ?: 0,
-                unreadAttentionCount = dashboard?.notificationSummary?.unreadAttentionCount ?: 0,
-                onScanPackage = if (shouldShowPackageScannerHeaderAction(selectedTab, mobileOverlayScreen)) {
-                    { onDashboardAction(DashboardAction.ScanPackage) }
-                } else {
-                    null
-                },
-                photoTaskCount = photoTasks.size,
-                onOpenPhotoTasks = onOpenPhotoTasks.takeIf {
-                    selectedTab == MobileAssistantTab.PRODUCTS &&
-                        mobileOverlayScreen == MobileAssistantOverlayScreen.NONE
-                },
-                onOpenNotifications = { onDashboardAction(DashboardAction.OpenNotifications) },
-            )
+            if (!conversationVisible) {
+                AppHeader(
+                    colors = colors,
+                    status = "Połączono",
+                    unreadCount = dashboard?.notificationSummary?.unreadCount ?: 0,
+                    unreadAttentionCount = dashboard?.notificationSummary?.unreadAttentionCount ?: 0,
+                    onScanPackage = if (shouldShowPackageScannerHeaderAction(selectedTab, mobileOverlayScreen)) {
+                        { onDashboardAction(DashboardAction.ScanPackage) }
+                    } else {
+                        null
+                    },
+                    photoTaskCount = photoTasks.size,
+                    onOpenPhotoTasks = onOpenPhotoTasks.takeIf {
+                        selectedTab == MobileAssistantTab.PRODUCTS &&
+                            mobileOverlayScreen == MobileAssistantOverlayScreen.NONE
+                    },
+                    onOpenNotifications = { onDashboardAction(DashboardAction.OpenNotifications) },
+                )
+            }
             if (mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS) {
                 NotificationsScreen(
                     colors = colors,

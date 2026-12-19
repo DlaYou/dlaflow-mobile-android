@@ -365,6 +365,17 @@
     <string name="settings_host_overlay_settings_open_failed">Nie udało się otworzyć ustawień wyświetlania nad aplikacjami.</string>
     <string name="settings_host_app_settings_open_failed">Nie udało się otworzyć ustawień aplikacji.</string>
     <string name="settings_host_system_settings_fallback_opened">Otworzyłem ustawienia aplikacji. Wybierz odpowiednią zgodę.</string>
+    <string name="messages_search">Szukaj wiadomości</string>
+    <string name="messages_channel_filter">Wybierz kanał wiadomości</string>
+    <string name="messages_refresh">Odśwież wiadomości</string>
+    <string name="messages_thread_title">Rozmowa</string>
+    <string name="messages_thread_back">Wróć do wiadomości</string>
+    <string name="messages_related_order">Powiązane zamówienie</string>
+    <string name="messages_related_order_number">Zamówienie #%1$s</string>
+    <string name="messages_reply_author">Ty</string>
+    <string name="messages_sending">Wysyłanie…</string>
+    <string name="messages_reply_placeholder">Napisz wiadomość…</string>
+    <string name="messages_reply_send">Wyślij wiadomość</string>
     <string name="messages_more_actions">Więcej opcji wiadomości</string>
     <string name="messages_mark_all_read">Oznacz wszystkie jako przeczytane</string>
     <string name="messages_bulk_read_partial_title">Część wiadomości pozostała nieprzeczytana</string>
