@@ -50,6 +50,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -472,6 +474,82 @@ class OrdersFeatureScreenTest {
 
         composeRule.onNodeWithText("Dostarczono", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Brak daty z integracji", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Termin wysyłki", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun deliveredOrderDetailsKeepTheOriginalDeadlineBesideTheDeliveryDate() {
+        val deadline = "2026-07-18T12:15:00Z"
+        val delivered = "2026-07-19T13:30:00Z"
+        val dates = DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm").withZone(ZoneId.systemDefault())
+        val deadlineText = dates.format(Instant.parse(deadline))
+        val deliveredText = dates.format(Instant.parse(delivered))
+        val detail = orderDetail(status = "Dostarczone").copy(
+            shippingDeadlineAt = deadline,
+            shipments = listOf(
+                OrderShipment("shipment-1", "InPost", true, "Dostarczona", "TEST", deliveredAt = delivered, stage = "delivered"),
+            ),
+        )
+        setOrders(
+            state = contentState().copy(
+                route = OrdersRoute.Detail(detail.orderNumber),
+                detailState = DlaFlowUiState.Content(detail),
+            ),
+            actions = mutableListOf(),
+            screenWidthDp = 360,
+            fontScale = 1.3f,
+            dark = true,
+        )
+
+        composeRule.onAllNodesWithText("Dostarczono", useUnmergedTree = true)[0].assertIsDisplayed()
+        composeRule.onAllNodesWithText(deliveredText, useUnmergedTree = true)[0].assertIsDisplayed()
+        composeRule.onNodeWithText("Termin wysyłki", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(deadlineText, useUnmergedTree = true).assertIsDisplayed()
+        assertTextHasNoVisualOverflow("Termin wysyłki")
+        assertTextHasNoVisualOverflow(deadlineText)
+        composeRule.onNodeWithText("Wyślij do", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Po terminie", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun activeShipmentDetailsKeepTheActionableDeadline() {
+        val detail = orderDetail(status = "Do wysyłki").copy(
+            shippingDeadlineAt = Instant.now().plus(Duration.ofHours(2)).toString(),
+            shipments = listOf(
+                OrderShipment("shipment-1", "InPost", true, "Oczekuje na nadanie", "TEST", stage = "pending"),
+            ),
+        )
+        setOrders(
+            state = contentState().copy(
+                route = OrdersRoute.Detail(detail.orderNumber),
+                detailState = DlaFlowUiState.Content(detail),
+            ),
+            actions = mutableListOf(),
+            screenWidthDp = 412,
+        )
+
+        composeRule.onNodeWithText("Wyślij do", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Termin wysyłki", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun shippedOrderDetailsOmitAnUnknownOriginalDeadline() {
+        val detail = orderDetail(status = "Wysłane").copy(
+            shipments = listOf(
+                OrderShipment("shipment-1", "InPost", true, "W trasie", "TEST", shippedAt = "2026-07-18T11:00:00Z", stage = "transit"),
+            ),
+        )
+        setOrders(
+            state = contentState().copy(
+                route = OrdersRoute.Detail(detail.orderNumber),
+                detailState = DlaFlowUiState.Content(detail),
+            ),
+            actions = mutableListOf(),
+            screenWidthDp = 600,
+        )
+
+        composeRule.onAllNodesWithText("Wysłano", useUnmergedTree = true)[0].assertIsDisplayed()
+        composeRule.onNodeWithText("Termin wysyłki", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
