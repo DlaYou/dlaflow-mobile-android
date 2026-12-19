@@ -8,6 +8,7 @@ import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -27,6 +28,8 @@ internal enum class SessionTransitionStage(val fraction: Float, val status: Int)
 internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(context) {
     private var startupLogoPrepared = false
     private var startupLogoTransitionStarted = false
+    private var loadingStatus = SessionTransitionStage.STARTING.status
+    private val easeOut = PathInterpolator(0.23f, 1f, 0.32f, 1f)
     private val logo = ImageView(context).apply {
         setImageResource(R.drawable.dlaflow_splash_loader_static)
         scaleType = ImageView.ScaleType.FIT_CENTER
@@ -86,7 +89,7 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
     }
 
     fun showStartupLogo() {
-        statusView.setText(SessionTransitionStage.STARTING.status)
+        setLoadingStatus(SessionTransitionStage.STARTING.status, fade = false)
         visibility = VISIBLE
         alpha = 1f
         loadingDetails.visibility = INVISIBLE
@@ -113,19 +116,32 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
             return
         }
 
+        val peakScale = logo.scaleX * 1.08f
         logo.animate()
-            .translationX(0f)
-            .translationY(0f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(250L)
-            .setInterpolator(PathInterpolator(0.77f, 0f, 0.175f, 1f))
-            .withEndAction(onFinished)
+            .scaleX(peakScale)
+            .scaleY(peakScale)
+            .setDuration(170L)
+            .setInterpolator(OvershootInterpolator())
+            .withEndAction {
+                logo.animate()
+                    .translationX(0f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(240L)
+                    .setInterpolator(PathInterpolator(0.77f, 0f, 0.175f, 1f))
+                    .withEndAction(onFinished)
+                    .start()
+            }
             .start()
     }
 
-    fun cancelStartupLogoAnimation() {
+    fun cancelAnimations() {
         logo.animate().cancel()
+        loadingDetails.animate().cancel()
+        statusView.animate().cancel()
+        progressFill.animate().cancel()
+        animate().cancel()
     }
 
     private fun View.centerOnScreen(): Pair<Float, Float> {
@@ -139,12 +155,18 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
         logo.translationY = 0f
         logo.scaleX = 1f
         logo.scaleY = 1f
-        loadingDetails.visibility = VISIBLE
         animate().cancel()
         progressFill.animate().cancel()
+        loadingDetails.animate().cancel()
         progressFill.scaleX = stage.fraction
-        statusView.setText(stage.status)
+        setLoadingStatus(stage.status, fade = false)
+        val fadeDetails = !animateIn && ValueAnimator.areAnimatorsEnabled()
+        loadingDetails.alpha = if (fadeDetails) 0f else 1f
+        loadingDetails.visibility = VISIBLE
         visibility = VISIBLE
+        if (fadeDetails) {
+            loadingDetails.animate().alpha(1f).setDuration(220L).setInterpolator(easeOut).start()
+        }
         if (animateIn) {
             animate().alpha(1f).setDuration(180L).start()
         } else {
@@ -154,11 +176,28 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
 
     fun advance(stage: SessionTransitionStage) {
         if (visibility != VISIBLE) return
-        statusView.setText(stage.status)
+        if (loadingStatus != stage.status) {
+            setLoadingStatus(stage.status, fade = true)
+        }
         progressFill.animate().scaleX(stage.fraction)
             .setDuration(160L)
             .setInterpolator(LinearInterpolator())
             .start()
+    }
+
+    private fun setLoadingStatus(text: Int, fade: Boolean) {
+        loadingStatus = text
+        statusView.animate().cancel()
+        if (!fade || !ValueAnimator.areAnimatorsEnabled()) {
+            statusView.alpha = 1f
+            statusView.setText(text)
+            return
+        }
+
+        statusView.animate().alpha(0f).setDuration(80L).setInterpolator(easeOut).withEndAction {
+            statusView.setText(text)
+            statusView.animate().alpha(1f).setDuration(160L).setInterpolator(easeOut).start()
+        }.start()
     }
 
     fun finishAndHide(onHidden: (() -> Unit)? = null) {

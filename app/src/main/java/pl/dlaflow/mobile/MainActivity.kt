@@ -425,7 +425,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         dispatchHandler.removeCallbacks(startupLogoFallback)
         dispatchHandler.removeCallbacks(beginStartupLoading)
-        sessionTransitionOverlay?.cancelStartupLogoAnimation()
+        sessionTransitionOverlay?.cancelAnimations()
         dispatchHandler.removeCallbacks(savedSessionRetryRunnable)
         stopPhotoTaskDispatchPolling()
         clearGalleryUploadQueue()
