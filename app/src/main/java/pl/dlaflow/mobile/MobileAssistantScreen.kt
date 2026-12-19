@@ -696,10 +696,25 @@ private fun AssistantContent(
         }
     }
     val contentScrollState = rememberScrollState()
+    val ordersListScrollState = key(ordersState.query) { rememberScrollState() }
+    val orderDetailScrollState = key(ordersState.route) { rememberScrollState() }
+    val productsScrollState = key(mobileProductsSearch, mobileProductsFilter, mobileProductsSort) {
+        rememberScrollState()
+    }
+    val messagesListScrollState = key(messagesState.query) { rememberScrollState() }
     val overlayScrollState = rememberScrollState()
     val activeScrollState = when {
         mobileOverlayScreen != MobileAssistantOverlayScreen.NONE -> overlayScrollState
-        conversationVisible -> conversationScrollState
+        selectedTab == MobileAssistantTab.ORDERS -> when (ordersState.route) {
+            OrdersRoute.List -> ordersListScrollState
+            is OrdersRoute.Detail -> orderDetailScrollState
+        }
+        selectedTab == MobileAssistantTab.PRODUCTS -> productsScrollState
+        selectedTab == MobileAssistantTab.MESSAGES -> if (conversationVisible) {
+            conversationScrollState
+        } else {
+            messagesListScrollState
+        }
         else -> contentScrollState
     }
     LaunchedEffect(mobileOverlayScreen) {
