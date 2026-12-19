@@ -28,7 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -228,7 +228,7 @@ private fun OrdersOverflowMenu(colors: DlaFlowComposeColors, onOpenTrash: () -> 
     Box {
         DlaFlowHeaderIconButton(
             colors = colors,
-            icon = Icons.Rounded.MoreVert,
+            icon = Icons.Rounded.MoreHoriz,
             contentDescription = stringResource(R.string.orders_more_actions),
             onClick = { expanded = true },
         )
