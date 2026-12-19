@@ -71,6 +71,7 @@ import java.util.Locale
 import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
+import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
 import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
@@ -769,20 +770,26 @@ private fun OrdersRelatedCount(
     label: String,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(
+    val shape = RoundedCornerShape(12.dp)
+    Box(
         modifier = Modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = DlaFlowDimensions.minimumTouchTarget)
             .clip(shape)
-            .background(colors.surfaceSubtle)
-            .border(1.dp, colors.borderSubtle, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
-        Text(label, color = colors.textStrong, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(colors.surface)
+                .border(DlaFlowDimensions.borderWidth, colors.border, shape)
+                .padding(horizontal = 7.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+            Text(label, color = colors.textStrong, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
+        }
     }
 }
 
