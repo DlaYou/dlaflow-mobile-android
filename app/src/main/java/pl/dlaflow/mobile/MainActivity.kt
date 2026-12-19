@@ -104,6 +104,7 @@ import pl.dlaflow.mobile.feature.notifications.NotificationsStateHolder
 import pl.dlaflow.mobile.feature.notifications.canonicalContentOrNull
 import pl.dlaflow.mobile.feature.notifications.notificationEffectFor
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
+import pl.dlaflow.mobile.core.state.mobileErrorToUiMessage
 import pl.dlaflow.mobile.feature.messages.MessagesAction
 import pl.dlaflow.mobile.feature.messages.MessagesCoordinator
 import pl.dlaflow.mobile.feature.messages.MessagesOperation
@@ -191,6 +192,7 @@ class MainActivity : ComponentActivity() {
             postToMain = { action -> runOnUiThread(action) },
             onFeedback = ::handleDashboardFeedback,
             onUnauthorized = ::handleDashboardUnauthorized,
+            onLoadFinished = ::finishDashboardStartup,
         )
     }
     private val ordersStateHolder = OrdersStateHolder()
@@ -327,6 +329,7 @@ class MainActivity : ComponentActivity() {
     private var contentReadyForDisplay = false
     private var startupLoadingStarted = false
     private var playStartupLogo = false
+    private var dashboardStartupCompletion: (() -> Unit)? = null
     private var appInForeground = false
     private var refreshAfterBackground = false
     private var startupHasSavedSession = false
@@ -434,6 +437,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        dashboardStartupCompletion = null
         dispatchHandler.removeCallbacks(startupLogoHandoff)
         dispatchHandler.removeCallbacks(beginStartupLoading)
         sessionTransitionOverlay?.cancelAnimations()
@@ -1137,11 +1141,9 @@ class MainActivity : ComponentActivity() {
         session = verifiedSession
         sessionUiState = MobileSessionUiState.CONNECTED
         scannerCoordinator.resumePendingLaunch(verifiedSession.token)
-        syncPushInstallation(verifiedSession)
         render()
         setStatus("Telefon jest połączony.")
-        refreshDashboardIfIdle()
-        completeSessionTransition {
+        val afterTransition = {
             requestNotificationPermissionIfNeeded()
             DlaFlowBackgroundSyncService.start(this)
             startPhotoTaskDispatchPolling()
@@ -1153,6 +1155,12 @@ class MainActivity : ComponentActivity() {
             ensureSelectedTabLoaded()
             openPendingMessageThreadIfReady()
         }
+        val waitForDashboard = playStartupLogo && !contentReadyForDisplay &&
+            selectedTab == MobileAssistantTab.DASHBOARD && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE
+        if (waitForDashboard) dashboardStartupCompletion = afterTransition
+        refreshDashboardIfIdle()
+        syncPushInstallation(verifiedSession)
+        if (!waitForDashboard) completeSessionTransition(afterTransition)
     }
 
     private fun syncPushInstallation(activeSession: MobileSession) {
@@ -1398,8 +1406,11 @@ class MainActivity : ComponentActivity() {
             onSessionValid = {
                 if (allowRetry) {
                     retryDashboardAfterConfirmedSession()
+                } else {
+                    failDashboardStartup(error)
                 }
             },
+            onSessionUnconfirmedWithError = ::failDashboardStartup,
         )
     }
 
@@ -1410,6 +1421,19 @@ class MainActivity : ComponentActivity() {
             showFeedback = true,
             allowUnauthorizedRetry = false,
         )
+    }
+
+    private fun failDashboardStartup(error: Throwable) {
+        if (dashboardStartupCompletion == null || dashboardStateHolder.state.activeRequestId != null) return
+        val message = mobileErrorToUiMessage(error).copy(retryable = true)
+        dashboardStateHolder.showInitialLoadFailure(message)
+        finishDashboardStartup()
+    }
+
+    private fun finishDashboardStartup() {
+        val onHidden = dashboardStartupCompletion ?: return
+        dashboardStartupCompletion = null
+        if (!isFinishing && !isDestroyed) completeSessionTransition(onHidden)
     }
 
     private fun handleOrdersFeedback(feedback: OrdersFeedback) {
@@ -3039,9 +3063,9 @@ class MainActivity : ComponentActivity() {
         selectedTab = MobileAssistantTab.DASHBOARD
         pairingStateHolder.reset()
         sessionUiState = MobileSessionUiState.PAIRING
-        contentReadyForDisplay = true
         render()
         setStatus(message)
+        if (!contentReadyForDisplay) hideSessionTransition()
     }
 
     private fun renameConnectedPhone(effect: SettingsEffect.Rename) {
@@ -3184,6 +3208,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hideSessionTransition() {
+        dashboardStartupCompletion = null
         revealContent()
         sessionTransitionOverlay?.finishAndHide()
     }

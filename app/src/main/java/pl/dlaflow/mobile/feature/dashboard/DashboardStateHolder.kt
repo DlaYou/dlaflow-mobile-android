@@ -69,6 +69,12 @@ internal class DashboardStateHolder {
         return true
     }
 
+    fun showInitialLoadFailure(message: DlaFlowUiMessage) {
+        if (state.activeRequestId == null && state.contentState == DlaFlowUiState.Loading) {
+            finish(DlaFlowUiState.Error(message))
+        }
+    }
+
     fun reset() {
         activeSessionKey = null
         state = DashboardUiState()
