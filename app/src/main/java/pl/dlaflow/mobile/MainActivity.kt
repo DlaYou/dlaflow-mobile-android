@@ -346,7 +346,11 @@ class MainActivity : ComponentActivity() {
         val splashScreen = installSplashScreen()
         splashScreen.setOnExitAnimationListener { splash ->
             splash.remove()
-            startStartupLogoTransition()
+            // Present the in-app logo after the system splash surface has been removed.
+            if (!startupLoadingStarted) {
+                dispatchHandler.removeCallbacks(startupLogoHandoff)
+                dispatchHandler.postDelayed(startupLogoHandoff, startupLogoRevealDelayMs)
+            }
         }
         super.onCreate(savedInstanceState)
         showSessionTransitionShell()
@@ -355,18 +359,18 @@ class MainActivity : ComponentActivity() {
             sessionTransitionOverlay?.showStartupLogo()
         }
         screenView.doOnPreDraw {
-            // Recreation and some launch modes can draw without a splash exit callback.
+            // Some launches can draw without a system splash exit callback.
             dispatchHandler.postDelayed(
-                startupLogoFallback,
-                if (savedInstanceState == null) splashExitFallbackDelayMs else 0L,
+                startupLogoHandoff,
+                if (savedInstanceState == null) startupLogoHandoffDelayMs else 0L,
             )
         }
     }
 
-    private val startupLogoFallback = Runnable { startStartupLogoTransition() }
+    private val startupLogoHandoff = Runnable { startStartupLogoTransition() }
 
     private fun startStartupLogoTransition() {
-        dispatchHandler.removeCallbacks(startupLogoFallback)
+        dispatchHandler.removeCallbacks(startupLogoHandoff)
         if (isFinishing || isDestroyed) return
         val overlay = sessionTransitionOverlay ?: return
         overlay.animateStartupLogo { dispatchHandler.post(beginStartupLoading) }
@@ -423,7 +427,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        dispatchHandler.removeCallbacks(startupLogoFallback)
+        dispatchHandler.removeCallbacks(startupLogoHandoff)
         dispatchHandler.removeCallbacks(beginStartupLoading)
         sessionTransitionOverlay?.cancelAnimations()
         dispatchHandler.removeCallbacks(savedSessionRetryRunnable)
@@ -3447,7 +3451,8 @@ class MainActivity : ComponentActivity() {
         private const val extraSmokeApiUrl = "pl.dlaflow.mobile.SMOKE_API_URL"
         private const val extraSmokePairingCode = "pl.dlaflow.mobile.SMOKE_PAIRING_CODE"
         private const val extraSmokePairingDeviceName = "pl.dlaflow.mobile.SMOKE_PAIRING_DEVICE_NAME"
-        private const val splashExitFallbackDelayMs = 100L
+        private const val startupLogoRevealDelayMs = 180L
+        private const val startupLogoHandoffDelayMs = 2_000L
         private const val photoResultRequestCodeMin = 4_200
         private const val photoResultRequestCodeMax = 65_000
     }

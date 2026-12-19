@@ -1,14 +1,15 @@
 package pl.dlaflow.mobile
 
+import android.animation.TimeAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.animation.LinearInterpolator
-import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -16,7 +17,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.doOnPreDraw
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal enum class SessionTransitionStage(val fraction: Float, val status: Int) {
     STARTING(0f, R.string.mobile_startup_loading),
@@ -28,6 +31,7 @@ internal enum class SessionTransitionStage(val fraction: Float, val status: Int)
 internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(context) {
     private var startupLogoPrepared = false
     private var startupLogoTransitionStarted = false
+    private var startupLogoAnimator: TimeAnimator? = null
     private var loadingStatus = SessionTransitionStage.STARTING.status
     private val easeOut = PathInterpolator(0.23f, 1f, 0.32f, 1f)
     private val logo = ImageView(context).apply {
@@ -116,28 +120,57 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
             return
         }
 
-        val peakScale = logo.scaleX * 1.08f
-        logo.animate()
-            .scaleX(peakScale)
-            .scaleY(peakScale)
-            .setDuration(170L)
-            .setInterpolator(OvershootInterpolator())
-            .withEndAction {
-                logo.animate()
-                    .translationX(0f)
-                    .translationY(0f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(240L)
-                    .setInterpolator(PathInterpolator(0.77f, 0f, 0.175f, 1f))
-                    .withEndAction(onFinished)
-                    .start()
+        val splashScale = logo.scaleX
+        val splashX = logo.translationX
+        val splashY = logo.translationY
+        val reboundMs = 260L
+        val settleMs = 680L
+        val settleEasing = PathInterpolator(0.42f, 0f, 0.58f, 1f)
+        val durationScale = Settings.Global.getFloat(
+            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        )
+        val transitionDuration = (reboundMs + settleMs) * durationScale
+        if (transitionDuration <= 0f) {
+            onFinished()
+            return
+        }
+
+        val reboundEnd = reboundMs.toFloat() / (reboundMs + settleMs)
+        var elapsedMs = 0L
+        val transition = TimeAnimator().apply {
+            setTimeListener { animator, _, deltaMs ->
+                // A stalled launch frame should hold its position instead of skipping the logo motion.
+                elapsedMs += deltaMs.coerceIn(0L, 48L)
+                val progress = (elapsedMs / transitionDuration).coerceAtMost(1f)
+                if (progress < reboundEnd) {
+                    val wave = sin(PI * progress / reboundEnd).toFloat()
+                    val stretch = wave * wave
+                    logo.scaleX = splashScale * (1f + 0.10f * stretch)
+                    logo.scaleY = splashScale * (1f - 0.05f * stretch)
+                } else {
+                    val settleProgress = (progress - reboundEnd) / (1f - reboundEnd)
+                    val remaining = 1f - settleEasing.getInterpolation(settleProgress)
+                    val scale = 1f + (splashScale - 1f) * remaining
+                    logo.scaleX = scale
+                    logo.scaleY = scale
+                    logo.translationX = splashX * remaining
+                    logo.translationY = splashY * remaining
+                }
+                if (progress == 1f) {
+                    startupLogoAnimator = null
+                    animator.cancel()
+                    onFinished()
+                }
             }
-            .start()
+        }
+        startupLogoAnimator = transition
+        transition.start()
     }
 
     fun cancelAnimations() {
-        logo.animate().cancel()
+        val transition = startupLogoAnimator
+        startupLogoAnimator = null
+        transition?.cancel()
         loadingDetails.animate().cancel()
         statusView.animate().cancel()
         progressFill.animate().cancel()
