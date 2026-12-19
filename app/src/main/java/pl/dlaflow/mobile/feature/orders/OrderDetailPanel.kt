@@ -335,11 +335,11 @@ private fun OrderDetailSummary(colors: DlaFlowComposeColors, order: OrderDetailC
             if (timing.kind != OrdersShipmentTimingKind.DEADLINE) {
                 val originalDeadline = ordersDisplayTimestamp(order.shippingDeadlineAt)
                 if (originalDeadline.isNotEmpty()) {
-                    OrderDetailColoredValue(
-                        colors = colors,
-                        label = stringResource(R.string.orders_label_original_shipping_deadline),
-                        value = originalDeadline,
-                        color = colors.textStrong,
+                    DlaFlowKeyValue(
+                        colors,
+                        stringResource(R.string.orders_label_original_shipping_deadline),
+                        originalDeadline,
+                        adaptive = true,
                     )
                 }
             }
