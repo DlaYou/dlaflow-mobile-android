@@ -527,26 +527,26 @@ internal fun DlaFlowMetricBox(
             .clip(RoundedCornerShape(DlaFlowDimensions.controlRadius))
             .background(colors.surfaceSubtle)
             .border(DlaFlowDimensions.borderWidth, colors.borderSubtle, RoundedCornerShape(DlaFlowDimensions.controlRadius))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = colors.textMuted, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(label, color = colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (editable && editLabel.isNotBlank()) {
-                Text(editLabel, color = colors.primary, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(editLabel, color = colors.primary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
         }
         Spacer(Modifier.height(2.dp))
         Text(
             value,
             color = valueColor,
-            fontSize = 12.5.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (note != null) {
             Spacer(Modifier.height(1.dp))
-            Text(note, color = colors.textMuted, fontSize = 8.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(note, color = colors.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }
 }

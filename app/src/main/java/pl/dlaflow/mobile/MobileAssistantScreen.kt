@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -66,6 +65,8 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.House
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.outlined.NotificationsNone
@@ -84,8 +85,6 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -909,7 +908,7 @@ private fun shouldShowAssistantStatus(message: String): Boolean {
 }
 
 @Composable
-private fun ProductsTab(
+internal fun ProductsTab(
     colors: DlaFlowComposeColors,
     thumbnailLoader: DlaFlowThumbnailLoader,
     mobileProducts: List<MobileProduct>,
@@ -1046,7 +1045,7 @@ internal fun ProductFilterChips(
     onFilterChange: (MobileProductFilter) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().testTag("products_categories").horizontalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth().testTag("products_categories").horizontalScroll(rememberScrollState()).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         MobileProductFilter.entries.forEach { filter ->
@@ -1065,36 +1064,25 @@ internal fun ProductFilterChips(
 @Composable
 private fun ProductListSkeleton(colors: DlaFlowComposeColors) {
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        repeat(3) { index ->
-            ProductSkeletonCard(colors, compact = index > 0)
-        }
+        repeat(3) { ProductSkeletonCard(colors) }
     }
 }
 
 @Composable
-private fun ProductSkeletonCard(colors: DlaFlowComposeColors, compact: Boolean) {
-    DlaFlowCard(colors) {
-        Row(verticalAlignment = Alignment.Top) {
-            ProductSkeletonBlock(colors, Modifier.size(38.dp), radius = 8.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                ProductSkeletonBlock(colors, Modifier.fillMaxWidth(if (compact) 0.72f else 0.9f).height(16.dp))
-                Spacer(Modifier.height(7.dp))
-                ProductSkeletonBlock(colors, Modifier.fillMaxWidth(0.46f).height(10.dp))
-                if (!compact) {
-                    Spacer(Modifier.height(7.dp))
-                    ProductSkeletonBlock(colors, Modifier.fillMaxWidth(0.78f).height(10.dp))
-                }
+private fun ProductSkeletonCard(colors: DlaFlowComposeColors) {
+    DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProductSkeletonBlock(colors, Modifier.size(ProductPhotoSize))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProductSkeletonBlock(colors, Modifier.fillMaxWidth(0.89f).height(16.dp))
+                ProductSkeletonBlock(colors, Modifier.fillMaxWidth(0.62f).height(12.dp))
+                ProductSkeletonBlock(colors, Modifier.fillMaxWidth(0.38f).height(20.dp))
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProductSkeletonBlock(colors, Modifier.weight(1f).height(56.dp))
             ProductSkeletonBlock(colors, Modifier.weight(1f).height(56.dp))
-        }
-        if (!compact) {
-            Spacer(Modifier.height(8.dp))
-            ProductSkeletonBlock(colors, Modifier.fillMaxWidth().height(28.dp))
         }
     }
 }
@@ -1110,7 +1098,7 @@ private fun ProductVariantSkeleton(colors: DlaFlowComposeColors) {
             .padding(9.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            ProductSkeletonBlock(colors, Modifier.size(38.dp), radius = 8.dp)
+            ProductSkeletonBlock(colors, Modifier.size(ProductVariantPhotoSize), radius = 8.dp)
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 ProductSkeletonBlock(colors, Modifier.fillMaxWidth(0.68f).height(13.dp))
@@ -1185,59 +1173,18 @@ private fun MobileProductCard(
     val priceDecision = canQuickEditProduct(product, MobileProductQuickEditField.GROSS_PRICE)
     val isVariantProduct = product.variantCount > 0
 
-    DlaFlowCard(colors, accent = product.lowStock) {
-        Row(verticalAlignment = Alignment.Top) {
-            ProductThumbTile(
-                colors = colors,
-                loader = thumbnailLoader,
-                thumbnailUrl = product.thumbnailUrl.ifBlank { product.image },
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            product.name,
-                            color = colors.textStrong,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            lineHeight = 18.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            productReference(product.sku, product.ean),
-                            color = colors.textMuted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (status != null) {
-                        Spacer(Modifier.width(6.dp))
-                        ProductStatusBadge(
-                            text = status,
-                            tone = productStatusTone(status, product.lowStock, colors),
-                        )
-                    }
-                }
-                if (isVariantProduct) {
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        "Produkt ma ${variantCountLabel(product.variantCount)}. Zmiany wykonuj na wariantach.",
-                        color = colors.textMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 13.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(9.dp))
+    DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
+        ProductCardHeader(
+            colors = colors,
+            thumbnailLoader = thumbnailLoader,
+            imageUrl = product.thumbnailUrl.ifBlank { product.image },
+            photoSize = ProductPhotoSize,
+            name = product.name,
+            reference = productReference(product.sku, product.ean),
+            status = status,
+            lowStock = product.lowStock,
+        )
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProductMetricBox(
                 colors = colors,
@@ -1252,7 +1199,7 @@ private fun MobileProductCard(
                 colors = colors,
                 label = "Cena",
                 value = formatMoney(product.grossPrice),
-                note = if (isVariantProduct) "Od produktu" else null,
+                note = null,
                 editable = !readOnly && priceDecision.allowed,
                 modifier = Modifier.weight(1f),
                 onEdit = { onQuickEditProduct(MobileProductQuickEditField.GROSS_PRICE) },
@@ -1270,12 +1217,11 @@ private fun MobileProductCard(
         }
         if (isVariantProduct) {
             Spacer(Modifier.height(8.dp))
-            ProductSmallActionButton(
+            val variantsExpanded = variants != null
+            DlaFlowSecondaryButton(
                 colors = colors,
-                text = when {
-                    variants != null -> "Ukryj warianty"
-                    else -> "Pokaż warianty"
-                },
+                icon = if (variantsExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                text = if (variantsExpanded) "Ukryj warianty" else "Pokaż warianty · ${variantCountLabel(product.variantCount)}",
                 enabled = !variantsLoading,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onToggleVariants,
@@ -1311,17 +1257,52 @@ private fun MobileProductCard(
     }
 }
 
+private val ProductPhotoSize = 88.dp
+private val ProductVariantPhotoSize = 56.dp
+
 @Composable
-private fun ProductThumbTile(
+private fun ProductCardHeader(
     colors: DlaFlowComposeColors,
-    loader: DlaFlowThumbnailLoader,
-    thumbnailUrl: String,
+    thumbnailLoader: DlaFlowThumbnailLoader,
+    imageUrl: String,
+    photoSize: Dp,
+    name: String,
+    reference: String,
+    status: String?,
+    lowStock: Boolean = false,
 ) {
-    DlaFlowThumbnail(
-        colors = colors,
-        url = thumbnailUrl,
-        loader = loader,
-    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DlaFlowThumbnail(
+            colors = colors,
+            url = imageUrl,
+            loader = thumbnailLoader,
+            modifier = Modifier.size(photoSize),
+            contentScale = ContentScale.Fit,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = name,
+                color = colors.textStrong,
+                fontSize = 15.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = reference,
+                color = colors.textMuted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            status?.let { ProductStatusBadge(it, productStatusTone(it, lowStock, colors)) }
+        }
+    }
 }
 
 @Composable
@@ -1386,40 +1367,15 @@ private fun MobileProductVariantRow(
             .border(1.dp, colors.borderSubtle, RoundedCornerShape(8.dp))
             .padding(9.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            ProductThumbTile(
-                colors = colors,
-                loader = thumbnailLoader,
-                thumbnailUrl = mobileVariantThumbnailUrl(variant, product),
-            )
-            Spacer(Modifier.width(8.dp))
-            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        variant.name,
-                        color = colors.textStrong,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        productReference(variant.sku, variant.ean),
-                        color = colors.textMuted,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                productStatusLabel(variant.status, lowStock = false)?.let { status ->
-                    Spacer(Modifier.width(8.dp))
-                    ProductStatusBadge(status, productStatusTone(status, lowStock = false, colors))
-                }
-            }
-        }
+        ProductCardHeader(
+            colors = colors,
+            thumbnailLoader = thumbnailLoader,
+            imageUrl = mobileVariantThumbnailUrl(variant, product),
+            photoSize = ProductVariantPhotoSize,
+            name = variant.name,
+            reference = productReference(variant.sku, variant.ean),
+            status = productStatusLabel(variant.status, lowStock = false),
+        )
         Spacer(Modifier.height(7.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProductMetricBox(
@@ -1449,31 +1405,6 @@ private fun MobileProductVariantRow(
                 onSaveVariant = onSaveQuickEditVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun ProductSmallActionButton(
-    colors: DlaFlowComposeColors,
-    text: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colors.primarySoft,
-            contentColor = colors.primary,
-            disabledContainerColor = colors.surfaceSubtle,
-            disabledContentColor = colors.textMuted,
-        ),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-        modifier = modifier.height(28.dp),
-    ) {
-        Text(text, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
