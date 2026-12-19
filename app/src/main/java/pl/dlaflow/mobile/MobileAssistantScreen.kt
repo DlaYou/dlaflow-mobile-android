@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,8 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.House
@@ -160,7 +163,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
 import pl.dlaflow.mobile.core.designsystem.DlaFlowKeyValue
 import pl.dlaflow.mobile.core.designsystem.DlaFlowMetricBox
-import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationEmptyRow
+import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationInboxRow
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationPreviewCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationRow
 import pl.dlaflow.mobile.core.designsystem.DlaFlowPhotoTaskCard
@@ -213,7 +216,7 @@ import pl.dlaflow.mobile.feature.messages.listContentOrNull
 enum class MobileNotificationFilter(val label: String) {
     ALL("Wszystkie"),
     ATTENTION("Wymaga uwagi"),
-    UNREAD("Nowe"),
+    UNREAD("Nieprzeczytane"),
 }
 
 data class PackageScannerResolvedCopy(
@@ -1785,15 +1788,18 @@ private fun LegacyNotificationsList(
 @Composable
 private fun NotificationPreviewSkeleton(colors: DlaFlowComposeColors) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        repeat(4) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DlaFlowSkeletonBlock(colors, Modifier.size(34.dp), radius = 8.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.62f).height(11.dp))
-                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.88f).height(9.dp))
-                }
-            }
+        repeat(4) { NotificationSkeletonRow(colors) }
+    }
+}
+
+@Composable
+private fun NotificationSkeletonRow(colors: DlaFlowComposeColors) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        DlaFlowSkeletonBlock(colors, Modifier.size(34.dp), radius = 8.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.62f).height(11.dp))
+            DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.88f).height(9.dp))
         }
     }
 }
@@ -1935,7 +1941,7 @@ private fun AssistantPhotoTaskCard(
 }
 
 @Composable
-private fun NotificationsScreen(
+internal fun NotificationsScreen(
     colors: DlaFlowComposeColors,
     visible: List<DashboardNotification>,
     loading: Boolean,
@@ -1949,87 +1955,93 @@ private fun NotificationsScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        DlaFlowBackHeader(
-            colors = colors,
-            title = "Powiadomienia",
-            subtitle = "",
-            backContentDescription = "Wróć",
-            onBack = onBack,
-        )
-        NotificationFilterTabs(colors, selectedFilter, onFilterChange)
-        DlaFlowCard(colors, accent = visible.any { toneColorKey(it.tone) == "attention" }) {
-            if (loading && visible.isEmpty()) {
-                NotificationPreviewSkeleton(colors)
-                return@DlaFlowCard
-            }
-            if (visible.isEmpty()) {
-                NotificationEmptyRow(colors)
-                return@DlaFlowCard
-            }
-            visible.forEachIndexed { index, notification ->
-                NotificationRow(colors, notification, onClick = { onOpenNotification(notification) })
-                if (index < visible.lastIndex) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 40.dp)
-                            .height(1.dp)
-                            .background(colors.borderSubtle),
-                    )
-                }
-            }
-        }
-        DlaFlowSecondaryButton(
-            colors = colors,
-            icon = Icons.Rounded.CheckCircle,
-            text = "Oznacz jako przeczytane",
-            modifier = Modifier.fillMaxWidth(),
-            enabled = visible.any { it.readAt.isNullOrBlank() },
-            onClick = onMarkRead,
-        )
-    }
-}
-
-@Composable
-private fun NotificationFilterTabs(
-    colors: DlaFlowComposeColors,
-    selectedFilter: MobileNotificationFilter,
-    onFilterChange: (MobileNotificationFilter) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.surfaceSubtle)
-            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        MobileNotificationFilter.entries.forEach { filter ->
-            val selected = filter == selectedFilter
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) colors.primary else Color.Transparent)
-                    .clickable { onFilterChange(filter) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = filter.label,
-                    color = if (selected) Color.White else colors.textMuted,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DlaFlowBackHeader(
+                colors = colors,
+                title = stringResource(R.string.settings_notifications_title),
+                subtitle = "",
+                backContentDescription = stringResource(R.string.notifications_back),
+                modifier = Modifier.weight(1f),
+                onBack = onBack,
+            )
+            if (visible.any { it.readAt.isNullOrBlank() }) {
+                DlaFlowHeaderIconButton(
+                    colors = colors,
+                    icon = Icons.Rounded.DoneAll,
+                    contentDescription = stringResource(R.string.notifications_mark_visible_read),
+                    outlined = true,
+                    onClick = onMarkRead,
                 )
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MobileNotificationFilter.entries.forEach { filter ->
+                DlaFlowFilterChip(
+                    colors = colors,
+                    label = filter.label,
+                    selected = filter == selectedFilter,
+                    modifier = Modifier.width(IntrinsicSize.Max),
+                    tabStyle = true,
+                    onClick = { onFilterChange(filter) },
+                )
+            }
+        }
+        when {
+            visible.isEmpty() && loading -> {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    repeat(4) {
+                        DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
+                            NotificationSkeletonRow(colors)
+                        }
+                    }
+                }
+            }
+            visible.isEmpty() -> {
+                val title = when (selectedFilter) {
+                    MobileNotificationFilter.ALL -> R.string.notifications_empty
+                    MobileNotificationFilter.ATTENTION -> R.string.notifications_empty_attention
+                    MobileNotificationFilter.UNREAD -> R.string.dashboard_notifications_empty_title
+                }
+                val description = if (selectedFilter == MobileNotificationFilter.UNREAD) {
+                    R.string.dashboard_notifications_empty_subtitle
+                } else {
+                    R.string.notifications_empty_subtitle
+                }
+                DlaFlowStateCard(
+                    colors = colors,
+                    icon = Icons.Rounded.NotificationsNone,
+                    iconColor = colors.primary,
+                    title = stringResource(title),
+                    description = stringResource(description),
+                )
+            }
+            else -> {
+                val unreadLabel = stringResource(R.string.notifications_unread)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visible.forEach { notification ->
+                        key(notification.id) {
+                            DlaFlowNotificationInboxRow(
+                                colors = colors,
+                                title = notification.title,
+                                description = notification.description,
+                                tone = notification.tone,
+                                occurredLabel = relativeTime(notification.occurredAt),
+                                unreadLabel = unreadLabel.takeIf { notification.readAt.isNullOrBlank() },
+                                onClick = { onOpenNotification(notification) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
+
 
 @Composable
 private fun NotificationRow(
@@ -2045,15 +2057,6 @@ private fun NotificationRow(
         occurredLabel = relativeTime(notification.occurredAt),
         onClick = onClick,
     )
-}
-
-@Composable
-private fun NotificationEmptyRow(
-    colors: DlaFlowComposeColors,
-    title: String = "Brak pilnych spraw",
-    subtitle: String = "Gdy pojawi się wiadomość albo problem, zobaczysz go tutaj.",
-) {
-    DlaFlowNotificationEmptyRow(colors, title, subtitle)
 }
 
 @Composable

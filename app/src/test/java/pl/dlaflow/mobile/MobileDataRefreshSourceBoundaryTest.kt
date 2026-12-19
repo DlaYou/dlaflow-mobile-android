@@ -67,6 +67,6 @@ class MobileDataRefreshSourceBoundaryTest {
             .replace("\r\n", "\n")
 
         assertTrue(screen.contains("mobileProductsLoading && mobileProducts.isEmpty() -> ProductListSkeleton(colors)"))
-        assertTrue(screen.contains("if (loading && visible.isEmpty()) {\n                NotificationPreviewSkeleton(colors)"))
+        assertTrue(screen.contains("visible.isEmpty() && loading -> {"))
     }
 }

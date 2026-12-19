@@ -81,6 +81,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1224,6 +1225,70 @@ internal fun DlaFlowNotificationRow(
 }
 
 @Composable
+internal fun DlaFlowNotificationInboxRow(
+    colors: DlaFlowComposeColors,
+    title: String,
+    description: String,
+    tone: String,
+    occurredLabel: String,
+    unreadLabel: String?,
+    onClick: () -> Unit,
+) {
+    val unread = unreadLabel != null
+    val shape = RoundedCornerShape(DlaFlowDimensions.panelRadius)
+    val toneColor = notificationPresentationToneColor(colors, tone)
+
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(min = DlaFlowDimensions.minimumTouchTarget)
+            .clip(shape)
+            .background(colors.surface)
+            .border(DlaFlowDimensions.borderWidth, if (unread) colors.primarySoftBorder else colors.border, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { unreadLabel?.let { stateDescription = it } }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        DlaFlowNotificationToneIcon(notificationPresentationIcon(title, description), toneColor)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = title,
+                color = colors.textStrong,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold,
+            )
+            if (description.isNotBlank()) {
+                Text(
+                    text = description,
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (occurredLabel.isNotBlank()) {
+                Text(
+                    text = occurredLabel,
+                    color = colors.textMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+        }
+        if (unread) {
+            Box(Modifier.padding(top = 5.dp).size(7.dp).background(colors.primary, CircleShape))
+        }
+    }
+}
+
+
+@Composable
 internal fun DlaFlowNotificationEmptyRow(
     colors: DlaFlowComposeColors,
     title: String,
@@ -1272,7 +1337,7 @@ private fun notificationPresentationToneColor(colors: DlaFlowComposeColors, tone
     return when (tone.lowercase(Locale.ROOT)) {
         "error" -> colors.danger
         "success" -> colors.success
-        "warning" -> colors.warning
+        "warning", "attention" -> colors.warning
         else -> colors.primary
     }
 }

@@ -404,4 +404,11 @@
     <string name="messages_mark_all_read">Oznacz wszystkie jako przeczytane</string>
     <string name="messages_bulk_read_partial_title">Część wiadomości pozostała nieprzeczytana</string>
     <string name="messages_bulk_read_partial_description">Nie wszystkie skrzynki potwierdziły odczyt. Spróbuj ponownie później.</string>
+    <string name="notifications_back">Wróć z powiadomień</string>
+    <string name="notifications_mark_visible_read">Oznacz widoczne jako przeczytane</string>
+    <string name="notifications_unread">Nieprzeczytane</string>
+    <string name="notifications_empty">Brak powiadomień</string>
+    <string name="notifications_empty_attention">Brak powiadomień wymagających uwagi</string>
+    <string name="notifications_empty_subtitle">Nowe powiadomienia z panelu pojawią się tutaj.</string>
+
 </resources>
