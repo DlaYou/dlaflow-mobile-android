@@ -32,6 +32,8 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
     private var startupLogoPrepared = false
     private var startupLogoTransitionStarted = false
     private var startupLogoAnimator: TimeAnimator? = null
+    private var startupDetailsAnimator: TimeAnimator? = null
+    private var finishAfterStartupDetails: (() -> Unit)? = null
     private var loadingStatus = SessionTransitionStage.STARTING.status
     private val easeOut = PathInterpolator(0.23f, 1f, 0.32f, 1f)
     private val logo = ImageView(context).apply {
@@ -126,10 +128,7 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
         val reboundMs = 260L
         val settleMs = 680L
         val settleEasing = PathInterpolator(0.42f, 0f, 0.58f, 1f)
-        val durationScale = Settings.Global.getFloat(
-            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
-        )
-        val transitionDuration = (reboundMs + settleMs) * durationScale
+        val transitionDuration = (reboundMs + settleMs) * animationDurationScale()
         if (transitionDuration <= 0f) {
             onFinished()
             return
@@ -171,7 +170,7 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
         val transition = startupLogoAnimator
         startupLogoAnimator = null
         transition?.cancel()
-        loadingDetails.animate().cancel()
+        cancelStartupDetailsFade()
         statusView.animate().cancel()
         progressFill.animate().cancel()
         animate().cancel()
@@ -183,23 +182,29 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
         return (location[0] + width / 2f) to (location[1] + height / 2f)
     }
 
-    fun show(stage: SessionTransitionStage, animateIn: Boolean = true) {
+    fun show(
+        stage: SessionTransitionStage,
+        animateIn: Boolean = true,
+        fadeStartupDetails: Boolean = false,
+    ) {
         logo.translationX = 0f
         logo.translationY = 0f
         logo.scaleX = 1f
         logo.scaleY = 1f
         animate().cancel()
         progressFill.animate().cancel()
-        loadingDetails.animate().cancel()
+        cancelStartupDetailsFade()
         progressFill.scaleX = stage.fraction
         setLoadingStatus(stage.status, fade = false)
-        val fadeDetails = !animateIn && ValueAnimator.areAnimatorsEnabled()
-        loadingDetails.alpha = if (fadeDetails) 0f else 1f
+        val fadeDuration = if (fadeStartupDetails && ValueAnimator.areAnimatorsEnabled()) {
+            500f * animationDurationScale()
+        } else {
+            0f
+        }
+        loadingDetails.alpha = if (fadeDuration > 0f) 0f else 1f
         loadingDetails.visibility = VISIBLE
         visibility = VISIBLE
-        if (fadeDetails) {
-            loadingDetails.animate().alpha(1f).setDuration(220L).setInterpolator(easeOut).start()
-        }
+        if (fadeDuration > 0f) fadeInStartupDetails(fadeDuration)
         if (animateIn) {
             animate().alpha(1f).setDuration(180L).start()
         } else {
@@ -207,10 +212,41 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
         }
     }
 
+    private fun fadeInStartupDetails(durationMs: Float) {
+        var elapsedMs = 0L
+        val fade = TimeAnimator().apply {
+            setTimeListener { animator, _, deltaMs ->
+                // Keep the fade visible when the first Compose render drops frames.
+                elapsedMs += deltaMs.coerceIn(0L, 32L)
+                val opacity = (elapsedMs / durationMs).coerceAtMost(1f)
+                loadingDetails.alpha = opacity
+                if (opacity == 1f) {
+                    startupDetailsAnimator = null
+                    animator.cancel()
+                    val finish = finishAfterStartupDetails
+                    finishAfterStartupDetails = null
+                    finish?.invoke()
+                }
+            }
+        }
+        startupDetailsAnimator = fade
+        fade.start()
+    }
+
+    private fun cancelStartupDetailsFade() {
+        startupDetailsAnimator?.cancel()
+        startupDetailsAnimator = null
+        finishAfterStartupDetails = null
+    }
+
+    private fun animationDurationScale(): Float = Settings.Global.getFloat(
+        context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+    )
+
     fun advance(stage: SessionTransitionStage) {
         if (visibility != VISIBLE) return
         if (loadingStatus != stage.status) {
-            setLoadingStatus(stage.status, fade = true)
+            setLoadingStatus(stage.status, fade = startupDetailsAnimator == null)
         }
         progressFill.animate().scaleX(stage.fraction)
             .setDuration(160L)
@@ -236,6 +272,10 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
     fun finishAndHide(onHidden: (() -> Unit)? = null) {
         if (visibility != VISIBLE) {
             onHidden?.invoke()
+            return
+        }
+        if (startupDetailsAnimator != null) {
+            finishAfterStartupDetails = { finishAndHide(onHidden) }
             return
         }
         animate().alpha(0f).setDuration(260L).withEndAction {

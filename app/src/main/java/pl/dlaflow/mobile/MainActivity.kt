@@ -339,7 +339,11 @@ class MainActivity : ComponentActivity() {
     private val beginStartupLoading = Runnable {
         if (startupLoadingStarted || isFinishing || isDestroyed) return@Runnable
         startupLoadingStarted = true
-        sessionTransitionOverlay?.show(SessionTransitionStage.STARTING, animateIn = false)
+        sessionTransitionOverlay?.show(
+            SessionTransitionStage.STARTING,
+            animateIn = false,
+            fadeStartupDetails = playStartupLogo,
+        )
         startInitialContent()
     }
 
