@@ -401,7 +401,12 @@ private fun OrdersListCard(
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button) { onOpen(null) },
     ) {
-        DlaFlowCard(colors) {
+        DlaFlowCard(
+            colors = colors,
+            bottomPadding = ordersRelatedBottomPadding(
+                order.badges.messages, order.badges.shipments, order.badges.documents,
+            ),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -722,6 +727,9 @@ internal fun ordersToneColor(colors: DlaFlowComposeColors, tone: String): Color 
 internal fun ordersFulfillmentStatusColor(colors: DlaFlowComposeColors, order: OrdersListItem): Color =
     dlaFlowHexColor(order.statusColor) ?: ordersToneColor(colors, order.statusTone)
 
+internal fun ordersRelatedBottomPadding(messages: Int, shipments: Int, documents: Int) =
+    if (messages > 0 || shipments > 0 || documents > 0) 4.dp else DlaFlowDimensions.cardPadding
+
 @Composable
 internal fun OrdersRelatedCounts(
     colors: DlaFlowComposeColors,
@@ -732,12 +740,12 @@ internal fun OrdersRelatedCounts(
 ) {
     if (messages <= 0 && shipments <= 0 && documents <= 0) return
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(4.dp))
     HorizontalDivider(color = colors.borderSubtle)
     FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (messages > 0) {
             OrdersRelatedCount(

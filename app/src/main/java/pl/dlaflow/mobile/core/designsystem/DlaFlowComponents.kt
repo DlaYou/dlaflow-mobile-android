@@ -207,6 +207,7 @@ internal fun DlaFlowCard(
     colors: DlaFlowComposeColors,
     accent: Boolean = false,
     radius: Dp = DlaFlowDimensions.controlRadius,
+    bottomPadding: Dp = DlaFlowDimensions.cardPadding,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(radius)
@@ -216,7 +217,12 @@ internal fun DlaFlowCard(
             .clip(shape)
             .background(colors.surface)
             .border(DlaFlowDimensions.borderWidth, if (accent) colors.primarySoftBorder else colors.border, shape)
-            .padding(DlaFlowDimensions.cardPadding),
+            .padding(
+                start = DlaFlowDimensions.cardPadding,
+                top = DlaFlowDimensions.cardPadding,
+                end = DlaFlowDimensions.cardPadding,
+                bottom = bottomPadding,
+            ),
         content = content,
     )
 }

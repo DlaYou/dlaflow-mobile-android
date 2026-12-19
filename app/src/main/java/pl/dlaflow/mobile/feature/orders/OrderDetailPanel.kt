@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Duration
@@ -227,7 +228,11 @@ private fun OrderDetailContentBody(
     OrderDetailSection(colors, stringResource(R.string.orders_section_products)) {
         OrderDetailProductRows(colors, order, thumbnailLoader)
     }
-    OrderDetailSection(colors, stringResource(R.string.orders_section_delivery)) {
+    OrderDetailSection(
+        colors = colors,
+        title = stringResource(R.string.orders_section_delivery),
+        bottomPadding = ordersRelatedBottomPadding(order.messages.size, order.shipments.size, order.documentsCount),
+    ) {
         OrderDetailDeliveryCard(colors, order, onRelatedSectionChange)
     }
     if (order.shipments.isNotEmpty()) {
@@ -554,9 +559,10 @@ private fun OrderDetailDeliveryCard(
 private fun OrderDetailSection(
     colors: DlaFlowComposeColors,
     title: String,
+    bottomPadding: Dp = DlaFlowDimensions.cardPadding,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    DlaFlowCard(colors) {
+    DlaFlowCard(colors, bottomPadding = bottomPadding) {
         Text(title, color = colors.textStrong, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 20.sp)
         Spacer(Modifier.height(8.dp))
         content()
