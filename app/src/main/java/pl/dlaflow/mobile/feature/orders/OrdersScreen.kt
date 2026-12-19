@@ -83,6 +83,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusTone
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnail
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 
 @Composable
 internal fun OrdersFeatureScreen(
@@ -384,7 +385,7 @@ private fun OrdersListCard(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = stringResource(R.string.orders_number, order.orderNumber.removePrefix("#")),
+                        text = stringResource(R.string.orders_number, displayOrderNumber(order.orderNumber)),
                         color = colors.textStrong,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,

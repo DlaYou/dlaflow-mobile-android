@@ -99,6 +99,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 import pl.dlaflow.mobile.core.designsystem.dlaFlowHexColor
 import pl.dlaflow.mobile.core.state.DlaFlowUiMessage
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 
 internal fun messagesFilterLabel(filter: MessagesFilter): String = when (filter) {
     MessagesFilter.ALL -> "Wszystkie"
@@ -705,7 +706,7 @@ private fun MessageDetailHero(colors: DlaFlowComposeColors, detail: MessageThrea
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             androidx.compose.material3.Text(
-                text = "${detail?.providerLabel ?: "Kanał"} – ${detail?.orderNumber?.let { "Zamówienie #$it" } ?: "Rozmowa"}",
+                text = "${detail?.providerLabel ?: "Kanał"} – ${detail?.orderNumber?.let { "Zamówienie #${displayOrderNumber(it)}" } ?: "Rozmowa"}",
                 color = colors.textStrong,
                 fontSize = 15.sp,
                 lineHeight = 18.sp,
@@ -731,7 +732,7 @@ private fun MessageDetailMeta(colors: DlaFlowComposeColors, detail: MessageThrea
         verticalAlignment = Alignment.CenterVertically,
     ) {
         listOf(
-            Triple(Icons.Outlined.ShoppingBag, "Zamówienie", detail?.orderNumber?.let { "#$it" } ?: "Brak"),
+            Triple(Icons.Outlined.ShoppingBag, "Zamówienie", detail?.orderNumber?.let { "#${displayOrderNumber(it)}" } ?: "Brak"),
             Triple(Icons.Outlined.Person, "Klient", detail?.customerName ?: "Brak"),
             Triple(Icons.Outlined.CalendarToday, "Data", messageTimestampLabel(detail?.lastMessageAt.orEmpty())),
         ).forEachIndexed { index, (icon, label, value) ->
@@ -841,7 +842,7 @@ private fun MessageRelatedOrderCard(
                 }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(item?.name ?: "Zamówienie #${order.orderNumber}", color = colors.textStrong, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item?.name ?: "Zamówienie #${displayOrderNumber(order.orderNumber)}", color = colors.textStrong, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("SKU: ${item?.sku?.ifBlank { "brak" } ?: "brak"}", color = colors.textMuted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(price, color = colors.textStrong, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
             }
