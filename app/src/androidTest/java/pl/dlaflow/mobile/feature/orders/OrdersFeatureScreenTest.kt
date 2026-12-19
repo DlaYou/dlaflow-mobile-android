@@ -620,7 +620,10 @@ class OrdersFeatureScreenTest {
         composeRule.onNodeWithContentDescription("Płatność: Opłacone").assertIsDisplayed()
         composeRule.onNodeWithText("Paczkomat", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Numer przesyłki", substring = true).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(trackingNumber, substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("orders_detail_tracking_number")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasText(trackingNumber))
     }
 
     @Test

@@ -540,6 +540,7 @@ private fun OrderDetailDeliveryCard(
         Text(
             shipment?.trackingNumber?.ifBlank { stringResource(R.string.orders_value_tracking_missing) }
                 ?: stringResource(R.string.orders_value_tracking_missing),
+            modifier = Modifier.testTag("orders_detail_tracking_number"),
             color = colors.textStrong,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
