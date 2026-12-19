@@ -325,8 +325,7 @@ class MainActivity : ComponentActivity() {
     private var pendingSmokePairingCode: String? = null
     private var pendingSmokePairingDeviceName: String? = null
     private var contentReadyForDisplay = false
-    private var keepSystemSplashVisible = true
-    private var initialContentStarted = false
+    private var startupLoadingStarted = false
     private var appInForeground = false
     private var refreshAfterBackground = false
     private var startupHasSavedSession = false
@@ -336,23 +335,41 @@ class MainActivity : ComponentActivity() {
     private var sessionUiState by mutableStateOf(MobileSessionUiState.PAIRING)
     private var session by mutableStateOf<MobileSession?>(null)
 
+    private val beginStartupLoading = Runnable {
+        if (startupLoadingStarted || isFinishing || isDestroyed) return@Runnable
+        startupLoadingStarted = true
+        sessionTransitionOverlay?.show(SessionTransitionStage.STARTING, animateIn = false)
+        startInitialContent()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
-        splashScreen.setKeepOnScreenCondition { keepSystemSplashVisible }
-        splashScreen.setOnExitAnimationListener { splashScreenView ->
-            splashScreenView.remove()
+        splashScreen.setOnExitAnimationListener { splash ->
+            splash.remove()
+            startStartupLogoTransition()
         }
         super.onCreate(savedInstanceState)
         showSessionTransitionShell()
-        sessionTransitionOverlay?.show(SessionTransitionStage.STARTING, animateIn = false)
-        releaseSystemSplash()
-        dispatchHandler.postDelayed(::releaseSystemSplash, systemSplashFallbackDelayMs)
-        screenView.doOnPreDraw {
-            if (!initialContentStarted) {
-                initialContentStarted = true
-                dispatchHandler.post(::startInitialContent)
-            }
+
+        if (savedInstanceState == null) {
+            sessionTransitionOverlay?.showStartupLogo()
         }
+        screenView.doOnPreDraw {
+            // Recreation and some launch modes can draw without a splash exit callback.
+            dispatchHandler.postDelayed(
+                startupLogoFallback,
+                if (savedInstanceState == null) splashExitFallbackDelayMs else 0L,
+            )
+        }
+    }
+
+    private val startupLogoFallback = Runnable { startStartupLogoTransition() }
+
+    private fun startStartupLogoTransition() {
+        dispatchHandler.removeCallbacks(startupLogoFallback)
+        if (isFinishing || isDestroyed) return
+        val overlay = sessionTransitionOverlay ?: return
+        overlay.animateStartupLogo { dispatchHandler.post(beginStartupLoading) }
     }
 
     private fun startInitialContent() {
@@ -367,7 +384,6 @@ class MainActivity : ComponentActivity() {
             session = savedSession
             sessionUiState = if (savedSession == null) MobileSessionUiState.PAIRING else MobileSessionUiState.CHECKING
         }
-        releaseSystemSplash()
         render()
         if (consumeSmokePairingIntent()) {
             return
@@ -407,6 +423,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        dispatchHandler.removeCallbacks(startupLogoFallback)
+        dispatchHandler.removeCallbacks(beginStartupLoading)
+        sessionTransitionOverlay?.cancelStartupLogoAnimation()
         dispatchHandler.removeCallbacks(savedSessionRetryRunnable)
         stopPhotoTaskDispatchPolling()
         clearGalleryUploadQueue()
@@ -3130,10 +3149,6 @@ class MainActivity : ComponentActivity() {
         render()
     }
 
-    private fun releaseSystemSplash() {
-        keepSystemSplashVisible = false
-    }
-
     private fun completeSessionTransition(onHidden: (() -> Unit)? = null) {
         val overlay = sessionTransitionOverlay
         if (overlay == null || overlay.visibility != View.VISIBLE) {
@@ -3432,7 +3447,7 @@ class MainActivity : ComponentActivity() {
         private const val extraSmokeApiUrl = "pl.dlaflow.mobile.SMOKE_API_URL"
         private const val extraSmokePairingCode = "pl.dlaflow.mobile.SMOKE_PAIRING_CODE"
         private const val extraSmokePairingDeviceName = "pl.dlaflow.mobile.SMOKE_PAIRING_DEVICE_NAME"
-        private const val systemSplashFallbackDelayMs = 1_200L
+        private const val splashExitFallbackDelayMs = 100L
         private const val photoResultRequestCodeMin = 4_200
         private const val photoResultRequestCodeMax = 65_000
     }

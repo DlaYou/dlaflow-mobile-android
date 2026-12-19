@@ -1,16 +1,20 @@
 package pl.dlaflow.mobile
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.doOnPreDraw
 import kotlin.math.roundToInt
 
 internal enum class SessionTransitionStage(val fraction: Float, val status: Int) {
@@ -21,6 +25,17 @@ internal enum class SessionTransitionStage(val fraction: Float, val status: Int)
 }
 
 internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(context) {
+    private var startupLogoPrepared = false
+    private var startupLogoTransitionStarted = false
+    private val logo = ImageView(context).apply {
+        setImageResource(R.drawable.dlaflow_splash_loader_static)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
+    }
+    private val loadingDetails = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        orientation = LinearLayout.VERTICAL
+    }
     private val progressFill = View(context).apply {
         background = progressBackground(R.color.df_primary)
         pivotX = 0f
@@ -48,31 +63,83 @@ internal class DlaFlowSessionTransitionOverlay(context: Context) : FrameLayout(c
             setPadding(dp(24), dp(16), dp(24), dp(16))
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER)
 
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.dlaflow_splash_loader_static)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
-            })
-            addView(TextView(context).apply {
-                setText(R.string.mobile_startup_title)
-                setTextColor(context.getColor(R.color.df_text))
-                textSize = 30f
-                typeface = Typeface.create(font, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                layoutParams = centeredContent(top = 20)
-            })
-            statusView.typeface = font
-            addView(statusView)
-            addView(FrameLayout(context).apply {
-                background = progressBackground(R.color.df_primary_soft)
-                layoutParams = LinearLayout.LayoutParams(dp(136), dp(4)).apply { topMargin = dp(22) }
-                addView(progressFill, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            })
+            addView(logo)
+            addView(loadingDetails.apply {
+                addView(TextView(context).apply {
+                    setText(R.string.mobile_startup_title)
+                    setTextColor(context.getColor(R.color.df_text))
+                    textSize = 30f
+                    typeface = Typeface.create(font, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    layoutParams = centeredContent(top = 20)
+                })
+                statusView.typeface = font
+                addView(statusView)
+                addView(FrameLayout(context).apply {
+                    background = progressBackground(R.color.df_primary_soft)
+                    layoutParams = LinearLayout.LayoutParams(dp(136), dp(4)).apply { topMargin = dp(22) }
+                    addView(progressFill, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                })
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         })
     }
 
+    fun showStartupLogo() {
+        statusView.setText(SessionTransitionStage.STARTING.status)
+        visibility = VISIBLE
+        alpha = 1f
+        loadingDetails.visibility = INVISIBLE
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+
+        doOnPreDraw {
+            val (x, y) = centerOnScreen()
+            val (logoX, logoY) = logo.centerOnScreen()
+            // The modern system splash enlarges the shared logo from its 108 dp viewport.
+            val startScale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 1.75f else 1f
+            logo.translationX = x - logoX
+            logo.translationY = y - logoY
+            logo.scaleX = startScale
+            logo.scaleY = startScale
+            startupLogoPrepared = true
+        }
+    }
+
+    fun animateStartupLogo(onFinished: () -> Unit) {
+        if (startupLogoTransitionStarted) return
+        startupLogoTransitionStarted = true
+        if (!startupLogoPrepared || !ValueAnimator.areAnimatorsEnabled()) {
+            onFinished()
+            return
+        }
+
+        logo.animate()
+            .translationX(0f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(250L)
+            .setInterpolator(PathInterpolator(0.77f, 0f, 0.175f, 1f))
+            .withEndAction(onFinished)
+            .start()
+    }
+
+    fun cancelStartupLogoAnimation() {
+        logo.animate().cancel()
+    }
+
+    private fun View.centerOnScreen(): Pair<Float, Float> {
+        val location = IntArray(2)
+        getLocationOnScreen(location)
+        return (location[0] + width / 2f) to (location[1] + height / 2f)
+    }
+
     fun show(stage: SessionTransitionStage, animateIn: Boolean = true) {
+        logo.translationX = 0f
+        logo.translationY = 0f
+        logo.scaleX = 1f
+        logo.scaleY = 1f
+        loadingDetails.visibility = VISIBLE
         animate().cancel()
         progressFill.animate().cancel()
         progressFill.scaleX = stage.fraction
