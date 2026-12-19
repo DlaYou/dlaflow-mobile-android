@@ -1045,11 +1045,12 @@ internal fun ProductSearchControls(
             onValueChange = onSearchChange,
         )
         Box {
-            DlaFlowSecondaryButton(
+            DlaFlowHeaderIconButton(
                 colors = colors,
                 icon = Icons.Rounded.Tune,
-                text = stringResource(R.string.products_sort),
+                contentDescription = stringResource(R.string.products_sort),
                 enabled = canSort,
+                outlined = true,
                 modifier = Modifier.semantics { stateDescription = sort.label },
                 onClick = { sortMenuOpen = true },
             )

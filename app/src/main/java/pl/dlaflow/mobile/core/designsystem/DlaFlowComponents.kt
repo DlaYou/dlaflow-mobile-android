@@ -187,11 +187,12 @@ internal fun DlaFlowHeaderIconButton(
     contentDescription: String,
     enabled: Boolean = true,
     outlined: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val shape = if (outlined) RoundedCornerShape(DlaFlowDimensions.controlRadius) else CircleShape
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(DlaFlowDimensions.minimumTouchTarget)
             .clip(shape)
             .then(if (outlined) Modifier.background(colors.surface).border(1.dp, colors.border, shape) else Modifier)

@@ -193,8 +193,8 @@ class ProductsListControlsTest {
             .outputStream().use { stream ->
                 assertTrue(composeRule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, stream))
             }
-        val sortButton = composeRule.onNodeWithText("Sortuj")
-        sortButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        val sortButton = composeRule.onNodeWithContentDescription("Sortuj")
+        sortButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
         composeRule.onNodeWithText("Domyślnie").assertIsSelected()
         composeRule.onNodeWithText("Cena od najwyższej").performClick()
         sortButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Cena od najwyższej"))
