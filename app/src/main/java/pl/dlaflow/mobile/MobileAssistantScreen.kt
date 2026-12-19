@@ -197,6 +197,7 @@ import pl.dlaflow.mobile.feature.orders.OrdersUiState
 import pl.dlaflow.mobile.feature.orders.listContentOrNull
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 import pl.dlaflow.mobile.feature.pairing.PairingFeatureScreen
 import pl.dlaflow.mobile.feature.pairing.PairingStep
 import pl.dlaflow.mobile.feature.pairing.PairingUiState
@@ -264,7 +265,7 @@ internal fun ScannerUiState.toOrdersPackageScannerState(): OrdersPackageScannerS
         OrdersPackageScannerState.Resolved(
             title = copy.title,
             supportingText = copy.supportingText,
-            orderStatus = order?.let { "#${it.orderNumber} · ${it.status}" },
+            orderStatus = order?.let { "#${displayOrderNumber(it.orderNumber)} · ${it.status}" },
             orderNumber = order?.orderNumber,
             retryable = order == null,
         )

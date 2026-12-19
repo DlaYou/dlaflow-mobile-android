@@ -66,6 +66,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 import pl.dlaflow.mobile.core.designsystem.dlaFlowHexColor
 import pl.dlaflow.mobile.core.state.DlaFlowUiMessage
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 
 internal fun orderMessagesPreview(messages: List<OrderMessage>): List<OrderMessage> =
     messages.sortedByDescending { it.messageAt }.take(3)
@@ -89,7 +90,7 @@ internal fun OrderDetailPanel(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DlaFlowBackHeader(
             colors = colors,
-            title = orderNumber.trimStart('#').takeIf { it.isNotBlank() }
+            title = displayOrderNumber(orderNumber).takeIf { it.isNotBlank() }
                 ?.let { stringResource(R.string.orders_number, it) }
                 ?: stringResource(R.string.orders_detail_title),
             subtitle = "",

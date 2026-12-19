@@ -7,6 +7,7 @@ import org.junit.Test
 import pl.dlaflow.mobile.app.navigation.MobileAssistantOverlayScreen
 import pl.dlaflow.mobile.app.navigation.MobileAssistantTab
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
+import pl.dlaflow.mobile.feature.orders.OrdersPackageScannerState
 import pl.dlaflow.mobile.feature.scanner.ScannerLookupResult
 import pl.dlaflow.mobile.feature.scanner.ScannerMatchKind
 import pl.dlaflow.mobile.feature.scanner.ScannerOrder
@@ -35,9 +36,9 @@ class MobilePackageScannerTest {
         assertEquals("Znaleziono kilka możliwych paczek", copy.title)
         assertEquals("Adam Kowalski", result.order?.customer)
         assertEquals("InPost", result.shipment?.carrier)
-        assertEquals("#000000123 · Nowe", state.toOrdersPackageScannerState().let { resolved ->
-            (resolved as pl.dlaflow.mobile.feature.orders.OrdersPackageScannerState.Resolved).orderStatus
-        })
+        val resolved = state.toOrdersPackageScannerState() as OrdersPackageScannerState.Resolved
+        assertEquals("#123 · Nowe", resolved.orderStatus)
+        assertEquals("000000123", resolved.orderNumber)
     }
 
     @Test

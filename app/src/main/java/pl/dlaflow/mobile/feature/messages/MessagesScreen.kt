@@ -93,6 +93,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 import pl.dlaflow.mobile.core.designsystem.dlaFlowHexColor
 import pl.dlaflow.mobile.core.state.DlaFlowUiMessage
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 
 internal fun messagesFilterLabel(filter: MessagesFilter): String = when (filter) {
     MessagesFilter.ALL -> "Wszystkie"
@@ -708,7 +709,7 @@ private fun MessageRelatedOrderCard(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = if (orderNumber == null) stringResource(R.string.messages_related_order)
-                    else stringResource(R.string.messages_related_order_number, orderNumber),
+                    else stringResource(R.string.messages_related_order_number, displayOrderNumber(orderNumber)),
                 color = colors.textStrong,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,

@@ -81,7 +81,7 @@ class OrdersVisualSnapshotTest {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                         OrderDetailPanel(
                             colors = colors,
-                            orderNumber = "ORD-1001",
+                            orderNumber = SampleOrderNumber,
                             state = DlaFlowUiState.Content(detail()),
                             thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> photo },
                             onClose = {},
@@ -139,9 +139,9 @@ class OrdersVisualSnapshotTest {
         capture(
             name = name,
             dark = dark,
-            expectedText = "#ORD-1001",
+            expectedText = "#350",
             state = listState().copy(
-                route = OrdersRoute.Detail("ORD-1001"),
+                route = OrdersRoute.Detail(SampleOrderNumber),
                 detailState = DlaFlowUiState.Content(detail()),
             ),
         )
@@ -201,7 +201,7 @@ class OrdersVisualSnapshotTest {
         listState = DlaFlowUiState.Content(
             OrdersListContent(
                 items = listOf(
-                    row("order-1", "ORD-1001", "Anna Testowa", "Pamiątka Pierwszej Komunii", "warning").copy(thumbnailUrl = SampleProductPhoto),
+                    row("order-1", SampleOrderNumber, "Anna Testowa", "Pamiątka Pierwszej Komunii", "warning").copy(thumbnailUrl = SampleProductPhoto),
                     row("order-2", "ORD-1002", "Jan Testowy", "Buty testowe", "info"),
                     row("order-3", "ORD-1003", "Firma Przykładowa", "Akcesoria magazynowe", "success"),
                 ),
@@ -238,7 +238,7 @@ class OrdersVisualSnapshotTest {
 
     private fun detail() = OrderDetailContent(
         id = "order-1",
-        orderNumber = "ORD-1001",
+        orderNumber = SampleOrderNumber,
         amount = 149.99,
         currency = "PLN",
         createdAt = "2026-07-18T10:00:00Z",
@@ -262,6 +262,7 @@ class OrdersVisualSnapshotTest {
     )
 
     private companion object {
+        const val SampleOrderNumber = "00000350"
         const val SampleProductPhoto = "orders-product-fixture.jpg"
     }
 }

@@ -9,6 +9,7 @@ import java.time.Instant
 import java.util.Base64
 import java.util.Locale
 import pl.dlaflow.mobile.core.session.AppNotificationSessionSynchronization
+import pl.dlaflow.mobile.core.text.displayOrderNumber
 
 /**
  * Receives bounded data messages issued by the DlaFlow panel after committed changes.
@@ -61,7 +62,8 @@ class DlaFlowFirebaseMessagingService : FirebaseMessagingService() {
     private fun newOrderNotification(message: RemoteMessage): MobileAssistantNotification? {
         val orderId = message.data["orderId"].orEmpty().trim()
         if (orderId.isBlank()) return null
-        val orderNumber = message.data["orderNumber"].orEmpty().ifBlank { "nowe zamówienie" }
+        val orderNumber = displayOrderNumber(message.data["orderNumber"].orEmpty(), preserveHash = true)
+            .ifBlank { "nowe zamówienie" }
         return MobileAssistantNotification(
             id = requireNotNull(
                 pushNotificationDeliveryId(
@@ -91,7 +93,7 @@ class DlaFlowFirebaseMessagingService : FirebaseMessagingService() {
         val messageId = message.data["messageId"].orEmpty().trim()
         if (messageId.isBlank()) return null
 
-        val orderNumber = message.data["orderNumber"].orEmpty()
+        val orderNumber = displayOrderNumber(message.data["orderNumber"].orEmpty(), preserveHash = true)
         val description = if (orderNumber.isNotBlank()) {
             "Klient napisał w sprawie zamówienia $orderNumber."
         } else {
