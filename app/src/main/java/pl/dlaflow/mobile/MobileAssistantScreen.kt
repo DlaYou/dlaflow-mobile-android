@@ -2,8 +2,12 @@ package pl.dlaflow.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
@@ -97,6 +101,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -429,25 +434,32 @@ internal fun MobileAssistantScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (assistantVisible) {
-                    val bottomBarModifier = if (conversationVisible) {
-                        Modifier
+                    val keyboardVisible = conversationVisible && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                    val showNavigation = !conversationVisible || (atConversationTop && !keyboardVisible)
+                    Column(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .background(screenBackground)
+                            .background(if (showNavigation) colors.surface else screenBackground)
                             .navigationBarsPadding()
-                            .imePadding()
-                    } else {
-                        Modifier
-                    }
-                    Column(modifier = bottomBarModifier) {
+                            .then(if (conversationVisible) Modifier.imePadding() else Modifier),
+                    ) {
                         if (conversationVisible && messagesState.detailContentOrNull() != null) {
                             MessageReplyComposer(
                                 colors = colors,
                                 state = messagesState,
                                 onAction = onMessagesAction,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .background(screenBackground)
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
                             )
                         }
-                        if (!conversationVisible || (atConversationTop && WindowInsets.ime.getBottom(LocalDensity.current) == 0)) {
+                        AnimatedVisibility(
+                            visible = showNavigation,
+                            enter = slideInVertically(tween(180, easing = chromeEasing)) { it } +
+                                expandVertically(tween(180, easing = chromeEasing)),
+                            exit = slideOutVertically(tween(150, easing = chromeEasing)) { it } +
+                                shrinkVertically(tween(150, easing = chromeEasing)),
+                        ) {
                             BottomNavigation(
                                 colors = colors,
                                 selectedTab = selectedTab,
@@ -568,6 +580,8 @@ internal fun MobileAssistantScreen(
         }
     }
 }
+
+private val chromeEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
 @Composable
 private fun RefreshPopupOverlay(
@@ -759,12 +773,27 @@ private fun AssistantContent(
         imageLoader.prefetch(urls)
     }
 
+    val pullToRefreshState = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefreshCurrentTab,
-        state = rememberPullToRefreshState(),
+        state = pullToRefreshState,
         modifier = Modifier.fillMaxSize(),
-        indicator = {},
+        indicator = {
+            AnimatedVisibility(
+                visible = !isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(tween(125, easing = chromeEasing)),
+                exit = fadeOut(tween(125, easing = chromeEasing)),
+            ) {
+                PullToRefreshDefaults.Indicator(
+                    state = pullToRefreshState,
+                    isRefreshing = false,
+                    containerColor = colors.surface,
+                    color = colors.primary,
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -2216,7 +2245,6 @@ private fun BottomNavigation(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
