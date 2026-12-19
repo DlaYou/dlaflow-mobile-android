@@ -21,9 +21,9 @@
     <string name="mobile_startup_checking_connection">Sprawdzamy połączenie z panelem…</string>
     <string name="mobile_startup_preparing_screen">Przygotowujemy ekran…</string>
     <string name="mobile_session_recovery_title">Przywracamy połączenie</string>
-    <string name="mobile_session_recovery_checking">Sprawdzam bezpieczne połączenie z panelem DlaFlow.</string>
+    <string name="mobile_session_recovery_checking">Sprawdzamy połączenie z panelem DlaFlow.</string>
     <string name="mobile_session_recovery_offline_title">Połączenie jest chwilowo niedostępne</string>
-    <string name="mobile_session_recovery_offline_description">Sesja telefonu została zachowana. Aplikacja spróbuje ponownie, gdy internet wróci.</string>
+    <string name="mobile_session_recovery_offline_description">Wrócisz do aplikacji, gdy odzyska połączenie. Sesja jest zapisana.</string>
     <string name="mobile_session_recovery_device">Zapisany telefon</string>
     <string name="mobile_session_recovery_retry">Spróbuj ponownie</string>
     <string name="pairing_logo_content_description">DlaFlow</string>

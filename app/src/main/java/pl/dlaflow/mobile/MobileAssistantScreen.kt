@@ -411,7 +411,7 @@ internal fun MobileAssistantScreen(
     }
 
     DlaFlowTheme(dark = dark) { colors ->
-        val screenBackground = if (assistantVisible) {
+        val screenBackground = if (assistantVisible || route is MobileRoute.Recovery) {
             colors.material.background
         } else {
             colors.appBg
