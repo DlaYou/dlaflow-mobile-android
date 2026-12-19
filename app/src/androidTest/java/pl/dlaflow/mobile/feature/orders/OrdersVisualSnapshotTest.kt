@@ -66,7 +66,16 @@ class OrdersVisualSnapshotTest {
 
     @Test
     fun capturesSyntheticDetailInDark() {
-        captureDetail("orders-detail-dark", dark = true)
+        val order = detail().copy(
+            status = "Dostarczone",
+            statusTone = "success",
+            shippingDeadlineAt = "2026-07-19T21:59:59Z",
+            shipments = listOf(
+                OrderShipment("shipment-1", "InPost", true, "Dostarczona", "TEST-TRACK",
+                    stage = "delivered", deliveredAt = "2026-07-19T16:02:00Z"),
+            ),
+        )
+        captureDetail("orders-detail-dark", dark = true, order = order)
     }
 
     @Test
@@ -133,14 +142,14 @@ class OrdersVisualSnapshotTest {
         thumbnail.assertIsDisplayed()
     }
 
-    private fun captureDetail(name: String, dark: Boolean) {
+    private fun captureDetail(name: String, dark: Boolean, order: OrderDetailContent = detail()) {
         capture(
             name = name,
             dark = dark,
             expectedText = "#350",
             state = listState().copy(
                 route = OrdersRoute.Detail(SampleOrderNumber),
-                detailState = DlaFlowUiState.Content(detail()),
+                detailState = DlaFlowUiState.Content(order),
             ),
         )
     }
