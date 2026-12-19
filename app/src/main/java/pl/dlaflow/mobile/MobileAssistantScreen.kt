@@ -163,6 +163,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowIcon
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
+import pl.dlaflow.mobile.core.designsystem.DlaFlowPaginationFooter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowKeyValue
 import pl.dlaflow.mobile.core.designsystem.DlaFlowMetricBox
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationInboxRow
@@ -196,6 +197,7 @@ import pl.dlaflow.mobile.feature.orders.OrdersRoute
 import pl.dlaflow.mobile.feature.orders.OrdersUiState
 import pl.dlaflow.mobile.feature.orders.listContentOrNull
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
+import pl.dlaflow.mobile.core.state.DlaFlowUiMessage
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
 import pl.dlaflow.mobile.core.text.displayOrderNumber
 import pl.dlaflow.mobile.feature.pairing.PairingFeatureScreen
@@ -349,6 +351,10 @@ internal fun MobileAssistantScreen(
     mobileOverlayScreen: MobileAssistantOverlayScreen = MobileAssistantOverlayScreen.NONE,
     mobileNotifications: List<MobileAssistantNotification> = emptyList(),
     mobileNotificationsLoading: Boolean = false,
+    notificationsNextOffset: Int? = null,
+    notificationsPaginationBusy: Boolean = false,
+    notificationsLoadingMore: Boolean = false,
+    notificationsHistoryMessage: DlaFlowUiMessage? = null,
     mobileNotificationFilter: MobileNotificationFilter = MobileNotificationFilter.ALL,
     messagesState: MessagesUiState = MessagesUiState(),
     onPairingCodeChange: (String) -> Unit,
@@ -375,6 +381,7 @@ internal fun MobileAssistantScreen(
     onCloseOverlay: () -> Unit = {},
     onNotificationFilterChange: (MobileNotificationFilter) -> Unit = {},
     onMarkNotificationsRead: () -> Unit = {},
+    onLoadMoreNotifications: () -> Unit = {},
     onOpenNotification: (DashboardNotification) -> Unit = {},
     onMessagesAction: (MessagesAction) -> Unit = {},
     onInstallAppUpdate: () -> Unit,
@@ -541,6 +548,10 @@ internal fun MobileAssistantScreen(
                             mobileOverlayScreen = mobileOverlayScreen,
                             visibleOverlayNotifications = visibleOverlayNotifications,
                             mobileNotificationsLoading = mobileNotificationsLoading,
+                            notificationsNextOffset = notificationsNextOffset,
+                            notificationsPaginationBusy = notificationsPaginationBusy,
+                            notificationsLoadingMore = notificationsLoadingMore,
+                            notificationsHistoryMessage = notificationsHistoryMessage,
                             mobileNotificationFilter = mobileNotificationFilter,
                             messagesState = messagesState,
                             conversationVisible = conversationVisible,
@@ -564,6 +575,7 @@ internal fun MobileAssistantScreen(
                             onCloseOverlay = onCloseOverlay,
                             onNotificationFilterChange = onNotificationFilterChange,
                             onMarkNotificationsRead = onMarkNotificationsRead,
+                            onLoadMoreNotifications = onLoadMoreNotifications,
                             onOpenNotification = onOpenNotification,
                             onMessagesAction = onMessagesAction,
                             onSelectTab = onSelectTab,
@@ -645,6 +657,10 @@ private fun AssistantContent(
     mobileOverlayScreen: MobileAssistantOverlayScreen,
     visibleOverlayNotifications: List<DashboardNotification>,
     mobileNotificationsLoading: Boolean,
+    notificationsNextOffset: Int?,
+    notificationsPaginationBusy: Boolean,
+    notificationsLoadingMore: Boolean,
+    notificationsHistoryMessage: DlaFlowUiMessage?,
     mobileNotificationFilter: MobileNotificationFilter,
     messagesState: MessagesUiState,
     conversationVisible: Boolean,
@@ -668,6 +684,7 @@ private fun AssistantContent(
     onCloseOverlay: () -> Unit,
     onNotificationFilterChange: (MobileNotificationFilter) -> Unit,
     onMarkNotificationsRead: () -> Unit,
+    onLoadMoreNotifications: () -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit,
     onMessagesAction: (MessagesAction) -> Unit,
     onSelectTab: (MobileAssistantTab) -> Unit,
@@ -832,10 +849,15 @@ private fun AssistantContent(
                     colors = colors,
                     visible = visibleOverlayNotifications,
                     loading = mobileNotificationsLoading,
+                    nextOffset = notificationsNextOffset,
+                    paginationBusy = notificationsPaginationBusy,
+                    loadingMore = notificationsLoadingMore,
+                    historyMessage = notificationsHistoryMessage,
                     selectedFilter = mobileNotificationFilter,
                     onFilterChange = onNotificationFilterChange,
                     onBack = onCloseOverlay,
                     onMarkRead = onMarkNotificationsRead,
+                    onLoadMore = onLoadMoreNotifications,
                     onOpenNotification = onOpenNotification,
                 )
             } else if (mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS) {
@@ -1950,10 +1972,15 @@ internal fun NotificationsScreen(
     colors: DlaFlowComposeColors,
     visible: List<DashboardNotification>,
     loading: Boolean,
+    nextOffset: Int?,
+    paginationBusy: Boolean,
+    loadingMore: Boolean,
+    historyMessage: DlaFlowUiMessage?,
     selectedFilter: MobileNotificationFilter,
     onFilterChange: (MobileNotificationFilter) -> Unit,
     onBack: () -> Unit,
     onMarkRead: () -> Unit,
+    onLoadMore: () -> Unit,
     onOpenNotification: (DashboardNotification) -> Unit,
 ) {
     Column(
@@ -2006,7 +2033,7 @@ internal fun NotificationsScreen(
                     }
                 }
             }
-            visible.isEmpty() -> {
+            visible.isEmpty() && nextOffset == null -> {
                 val title = when (selectedFilter) {
                     MobileNotificationFilter.ALL -> R.string.notifications_empty
                     MobileNotificationFilter.ATTENTION -> R.string.notifications_empty_attention
@@ -2044,6 +2071,26 @@ internal fun NotificationsScreen(
                 }
             }
         }
+        historyMessage?.let { message ->
+            DlaFlowStatusStrip(colors, stringResource(message.titleRes))
+        }
+        if (historyMessage != null && nextOffset != null && !loadingMore) {
+            DlaFlowSecondaryButton(
+                colors = colors,
+                icon = Icons.Rounded.Refresh,
+                text = stringResource(R.string.notifications_retry_older),
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !paginationBusy,
+                onClick = onLoadMore,
+            )
+        }
+        DlaFlowPaginationFooter(
+            colors = colors,
+            nextPage = nextOffset.takeIf { !loading && !loadingMore && !paginationBusy && historyMessage == null },
+            isLoading = loadingMore,
+            label = stringResource(R.string.notifications_loading_older),
+            onLoadMore = onLoadMore,
+        )
     }
 }
 

@@ -191,6 +191,27 @@ class NotificationsStateHolderTest {
         assertEquals(NotificationsEffect.OpenOverdueOrders, holder.effectFor("many"))
     }
 
+    @Test
+    fun `older pages append once and a failed page can be retried`() {
+        val holder = NotificationsStateHolder()
+        val first = requireNotNull(holder.beginLoad("session"))
+        assertTrue(holder.acceptLoadSuccess(first, content(listOf(item("new"))).copy(nextOffset = 20)))
+
+        val failed = requireNotNull(holder.beginLoadMore("session"))
+        assertEquals(20, failed.offset)
+        assertTrue(holder.state.isLoadingMore)
+        assertNull(holder.beginLoadMore("session"))
+        assertTrue(holder.acceptLoadOffline(failed, retryable))
+        assertFalse(holder.state.isLoadingMore)
+        assertEquals(listOf("new"), holder.state.visibleCanonicalItems().map(NotificationItem::id))
+
+        val retry = requireNotNull(holder.beginLoadMore("session"))
+        assertEquals(20, retry.offset)
+        assertTrue(holder.acceptLoadSuccess(retry, content(listOf(item("new"), item("older")))))
+        assertEquals(listOf("new", "older"), holder.state.visibleCanonicalItems().map(NotificationItem::id))
+        assertNull(holder.beginLoadMore("session"))
+    }
+
     private fun loadedHolder(items: List<NotificationItem>): NotificationsStateHolder =
         NotificationsStateHolder().also { holder ->
             val request = requireNotNull(holder.beginLoad("session"))

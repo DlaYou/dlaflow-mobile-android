@@ -39,9 +39,27 @@ internal class NotificationsStateHolder {
         return startLoad(sessionKey, silent = onForegroundReturn)
     }
 
+    fun beginLoadMore(sessionKey: String): NotificationsLoadRequest? {
+        if (
+            state.activeLoadRequestId != null || pendingLoadUnauthorizedRequestId != null ||
+            state.isMarkingRead || pendingMutationUnauthorizedRequestId != null
+        ) return null
+        val offset = state.canonicalContentOrNull()?.nextOffset ?: return null
+        return startLoad(sessionKey, silent = false, offset = offset)
+    }
+
     fun acceptLoadSuccess(request: NotificationsLoadRequest, content: NotificationsContent): Boolean {
         if (!matches(request)) return false
-        val acceptedContent = content.copy(items = content.items.map { it.copy() })
+        val previous = state.canonicalContentOrNull()
+        val items = if (request.offset > 0 && previous != null) {
+            (previous.items + content.items).distinctBy(NotificationItem::id)
+        } else {
+            content.items.toList()
+        }
+        val acceptedContent = content.copy(
+            items = items,
+            nextOffset = content.nextOffset?.takeIf { it > request.offset },
+        )
         finishLoad(
             notificationsState = if (acceptedContent.items.isEmpty()) {
                 DlaFlowUiState.Empty
@@ -97,6 +115,7 @@ internal class NotificationsStateHolder {
                 emptyList()
             },
             isRefreshing = false,
+            isLoadingMore = request.offset > 0 && terminalMessage == null,
             activeLoadRequestId = null,
             transientMessage = terminalMessage.takeIf { content != null },
         )
@@ -107,7 +126,7 @@ internal class NotificationsStateHolder {
         if (pendingLoadUnauthorizedRequestId != request.requestId) return null
         pendingLoadUnauthorizedRequestId = null
         if (state.isMarkingRead || pendingMutationUnauthorizedRequestId != null) return null
-        return startLoad(request.sessionKey, silent = request.silent)
+        return startLoad(request.sessionKey, silent = request.silent, offset = request.offset)
     }
 
     fun acceptLoadSessionUnconfirmed(
@@ -121,6 +140,7 @@ internal class NotificationsStateHolder {
             notificationsState = content?.let { DlaFlowUiState.Content(it) } ?: DlaFlowUiState.Error(message),
             dashboardPreview = emptyList(),
             isRefreshing = false,
+            isLoadingMore = false,
             activeLoadRequestId = null,
             transientMessage = message.takeIf { content != null },
         )
@@ -251,14 +271,15 @@ internal class NotificationsStateHolder {
         state = NotificationsUiState()
     }
 
-    private fun startLoad(sessionKey: String, silent: Boolean): NotificationsLoadRequest {
-        val request = NotificationsLoadRequest(++nextLoadRequestId, sessionKey, silent)
+    private fun startLoad(sessionKey: String, silent: Boolean, offset: Int = 0): NotificationsLoadRequest {
+        val request = NotificationsLoadRequest(++nextLoadRequestId, sessionKey, silent, offset)
         val content = state.canonicalContentOrNull()
         activeLoadSessionKey = sessionKey
         pendingLoadUnauthorizedRequestId = null
         state = state.copy(
             notificationsState = content?.let { DlaFlowUiState.Content(it) } ?: DlaFlowUiState.Loading,
-            isRefreshing = content != null && !silent,
+            isRefreshing = content != null && !silent && offset == 0,
+            isLoadingMore = offset > 0,
             activeLoadRequestId = request.requestId,
             transientMessage = null,
         )
@@ -294,6 +315,7 @@ internal class NotificationsStateHolder {
             notificationsState = notificationsState,
             dashboardPreview = emptyList(),
             isRefreshing = false,
+            isLoadingMore = false,
             activeLoadRequestId = null,
             transientMessage = transientMessage,
         )

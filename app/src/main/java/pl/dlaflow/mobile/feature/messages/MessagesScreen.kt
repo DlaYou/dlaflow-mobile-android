@@ -83,7 +83,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
 import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
-import pl.dlaflow.mobile.core.designsystem.DlaFlowPrimaryButton
+import pl.dlaflow.mobile.core.designsystem.DlaFlowPaginationFooter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStateCard
@@ -359,32 +359,30 @@ private fun MessagesListContent(
     onAction: (MessagesAction) -> Unit,
 ) {
     val items = state.visibleItems()
+    val nextCursor = state.listContentOrNull()?.nextCursor?.takeIf(String::isNotBlank)
     if (items.isEmpty()) {
-        MessagesStateCard(colors, MessagesStateKind.EMPTY_FILTER)
-        return
-    }
-    MessageInboxSurface(colors) {
-        items.forEachIndexed { index, item ->
-            MessageThreadRow(colors, item, onAction)
-            if (index < items.lastIndex) {
-                HorizontalDivider(modifier = Modifier.padding(start = 62.dp), color = colors.borderSubtle)
+        if (nextCursor == null || state.retryOperation != null) {
+            MessagesStateCard(colors, MessagesStateKind.EMPTY_FILTER)
+        }
+    } else {
+        MessageInboxSurface(colors) {
+            items.forEachIndexed { index, item ->
+                MessageThreadRow(colors, item, onAction)
+                if (index < items.lastIndex) {
+                    HorizontalDivider(modifier = Modifier.padding(start = 62.dp), color = colors.borderSubtle)
+                }
             }
         }
-        val hasMore = state.listContentOrNull()?.nextCursor != null
-        if (state.isLoadingMore) {
-            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                DlaFlowLoadingIndicator(colors, stringResource(R.string.messages_loading_more))
-            }
-        } else if (hasMore) {
-            DlaFlowPrimaryButton(
-                colors = colors,
-                icon = Icons.Rounded.Refresh,
-                text = stringResource(R.string.mobile_load_more),
-                modifier = Modifier.fillMaxWidth().padding(DlaFlowDimensions.inlineGap),
-                onClick = { onAction(MessagesAction.LoadMore) },
-            )
-        }
     }
+    DlaFlowPaginationFooter(
+        colors = colors,
+        nextPage = nextCursor.takeIf {
+            !state.isLoadingMore && state.activeListRequestId == null && state.retryOperation == null
+        },
+        isLoading = state.isLoadingMore,
+        label = stringResource(R.string.messages_loading_more),
+        onLoadMore = { onAction(MessagesAction.LoadMore) },
+    )
 }
 
 @Composable

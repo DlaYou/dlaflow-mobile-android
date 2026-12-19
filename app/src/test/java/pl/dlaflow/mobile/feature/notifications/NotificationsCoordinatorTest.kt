@@ -215,7 +215,7 @@ class NotificationsCoordinatorTest {
         var markFailure: Throwable? = null
         var loadCalls = 0
 
-        override fun load(token: String): NotificationsContent {
+        override fun load(token: String, offset: Int): NotificationsContent {
             loadCalls += 1
             if (loadFailures.isNotEmpty()) throw loadFailures.removeFirst()
             loadFailure?.let { throw it }
