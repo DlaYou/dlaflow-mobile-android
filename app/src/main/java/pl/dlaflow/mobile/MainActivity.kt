@@ -326,6 +326,7 @@ class MainActivity : ComponentActivity() {
     private var pendingSmokePairingDeviceName: String? = null
     private var contentReadyForDisplay = false
     private var startupLoadingStarted = false
+    private var playStartupLogo = false
     private var appInForeground = false
     private var refreshAfterBackground = false
     private var startupHasSavedSession = false
@@ -347,7 +348,7 @@ class MainActivity : ComponentActivity() {
         splashScreen.setOnExitAnimationListener { splash ->
             splash.remove()
             // Present the in-app logo after the system splash surface has been removed.
-            if (!startupLoadingStarted) {
+            if (playStartupLogo && !startupLoadingStarted) {
                 dispatchHandler.removeCallbacks(startupLogoHandoff)
                 dispatchHandler.postDelayed(startupLogoHandoff, startupLogoRevealDelayMs)
             }
@@ -355,15 +356,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         showSessionTransitionShell()
 
-        if (savedInstanceState == null) {
-            sessionTransitionOverlay?.showStartupLogo()
+        val firstLaunchInProcess = (application as DlaFlowMobileApplication).consumeFirstMainActivityLaunch()
+        playStartupLogo = firstLaunchInProcess && savedInstanceState == null
+        if (!playStartupLogo) {
+            beginStartupLoading.run()
+            return
         }
+
+        sessionTransitionOverlay?.showStartupLogo()
         screenView.doOnPreDraw {
             // Some launches can draw without a system splash exit callback.
-            dispatchHandler.postDelayed(
-                startupLogoHandoff,
-                if (savedInstanceState == null) startupLogoHandoffDelayMs else 0L,
-            )
+            dispatchHandler.postDelayed(startupLogoHandoff, startupLogoHandoffDelayMs)
         }
     }
 
@@ -371,7 +374,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startStartupLogoTransition() {
         dispatchHandler.removeCallbacks(startupLogoHandoff)
-        if (isFinishing || isDestroyed) return
+        if (!playStartupLogo || isFinishing || isDestroyed) return
         val overlay = sessionTransitionOverlay ?: return
         overlay.animateStartupLogo { dispatchHandler.post(beginStartupLoading) }
     }
@@ -451,6 +454,7 @@ class MainActivity : ComponentActivity() {
         val shouldRefresh = refreshAfterBackground
         refreshAfterBackground = false
         if (!::sessionStore.isInitialized) {
+            if (!playStartupLogo) beginStartupLoading.run()
             return
         }
         render()
@@ -484,6 +488,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (playStartupLogo && !startupLoadingStarted) {
+            playStartupLogo = false
+            dispatchHandler.removeCallbacks(startupLogoHandoff)
+            dispatchHandler.removeCallbacks(beginStartupLoading)
+            sessionTransitionOverlay?.cancelAnimations()
+        }
         refreshAfterBackground = !isChangingConfigurations && sessionUiState == MobileSessionUiState.CONNECTED
     }
 

@@ -26,7 +26,7 @@ class SessionTransitionOverlayTest {
         val onCreateSource = source.substringAfter("override fun onCreate").substringBefore("private fun startInitialContent")
         val onResumeSource = source.substringAfter("override fun onResume").substringBefore("override fun onActivityResult")
 
-        assertTrue(onCreateSource.contains("startupLogoHandoff,") && onCreateSource.contains("startupLogoHandoffDelayMs else 0L"))
+        assertTrue(onCreateSource.contains("postDelayed(startupLogoHandoff, startupLogoHandoffDelayMs)"))
         assertTrue(onCreateSource.contains("showSessionTransitionShell()"))
         assertTrue(!onCreateSource.contains("sessionStore = MobileSessionStore(this)"))
         assertTrue(!onCreateSource.contains("startupHasSavedSession = sessionStore.readToken().isNotBlank()"))
