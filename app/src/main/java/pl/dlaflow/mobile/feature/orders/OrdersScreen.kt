@@ -888,7 +888,7 @@ private fun OrderTimingLine(colors: DlaFlowComposeColors, order: OrdersListItem)
     }
 }
 
-private fun ordersShippingDeadlineColor(colors: DlaFlowComposeColors, value: String): Color {
+internal fun ordersShippingDeadlineColor(colors: DlaFlowComposeColors, value: String): Color {
     return when (ordersDeadlinePresentation(value).kind) {
         OrdersDeadlineKind.OVERDUE -> colors.danger
         OrdersDeadlineKind.MINUTES,

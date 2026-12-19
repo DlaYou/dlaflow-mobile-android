@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -59,6 +58,8 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowKeyValue
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStateCard
+import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusField
+import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusTone
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnail
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 import pl.dlaflow.mobile.core.designsystem.dlaFlowHexColor
@@ -329,13 +330,19 @@ private fun OrderDetailSummary(colors: DlaFlowComposeColors, order: OrderDetailC
             } else {
                 ordersShipmentTimingValue(timing)
             }
-            val overdue = timing.kind == OrdersShipmentTimingKind.DEADLINE &&
-                ordersDeadlinePresentation(timing.shippingDeadlineAt).kind == OrdersDeadlineKind.OVERDUE
-            OrderDetailColoredValue(
+            val timingColor = if (timing.kind == OrdersShipmentTimingKind.DEADLINE) {
+                ordersShippingDeadlineColor(colors, timing.shippingDeadlineAt)
+            } else {
+                colors.textStrong
+            }
+            DlaFlowStatusField(
                 colors = colors,
                 label = stringResource(label),
                 value = value,
-                color = if (overdue) colors.danger else colors.textStrong,
+                tone = DlaFlowStatusTone.NEUTRAL,
+                accentColor = timingColor,
+                compact = true,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         DlaFlowKeyValue(
@@ -500,22 +507,6 @@ private fun OrderDetailProductRow(
             loader = thumbnailLoader,
             onDismiss = { showPhoto = false },
         )
-    }
-}
-
-@Composable
-private fun OrderDetailColoredValue(
-    colors: DlaFlowComposeColors,
-    label: String,
-    value: String,
-    color: Color,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = DlaFlowDimensions.rowVerticalPadding),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Text(label, color = colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
