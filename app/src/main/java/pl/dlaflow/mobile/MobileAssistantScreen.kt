@@ -11,7 +11,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +40,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -85,7 +83,6 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -136,8 +133,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
@@ -160,6 +157,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowIcon
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
+import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
 import pl.dlaflow.mobile.core.designsystem.DlaFlowKeyValue
 import pl.dlaflow.mobile.core.designsystem.DlaFlowMetricBox
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationEmptyRow
@@ -334,6 +332,7 @@ internal fun MobileAssistantScreen(
     mobileProductsNextCursor: String? = null,
     mobileProductsTotal: Int = 0,
     mobileProductsLoading: Boolean = false,
+    mobileProductsLoadingMore: Boolean = false,
     mobileProductsSearch: String = "",
     mobileProductsFilter: MobileProductFilter = MobileProductFilter.ALL,
     mobileProductVariants: Map<String, List<MobileProductVariant>> = emptyMap(),
@@ -391,15 +390,24 @@ internal fun MobileAssistantScreen(
     }
     val assistantVisible = route is MobileRoute.Assistant && session != null
     val backAction = mobileAssistantBackAction(route)
+    val visibleOverlayNotifications = if (mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS) {
+        val notifications = mobileNotifications.takeIf { it.isNotEmpty() }
+            ?.map { it.toDashboardNotification() } ?: dashboard?.notifications.orEmpty()
+        filterDashboardNotifications(notifications, mobileNotificationFilter)
+    } else {
+        emptyList()
+    }
     val isRefreshing = when {
-        mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> mobileNotificationsLoading
+        mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> mobileNotificationsLoading && visibleOverlayNotifications.isNotEmpty()
         mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> dashboardState.isRefreshing
-        mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> photoTasksRefreshing
+        mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> photoTasksRefreshing && photoTasks.isNotEmpty()
         selectedTab == MobileAssistantTab.DASHBOARD -> dashboardState.isRefreshing
-        selectedTab == MobileAssistantTab.MESSAGES ->
-            messagesState.isRefreshing || messagesState.isLoadingMore || messagesState.isRefreshingThread
+        selectedTab == MobileAssistantTab.MESSAGES -> when (messagesState.route) {
+            MessagesRoute.List -> messagesState.isRefreshing
+            is MessagesRoute.Detail -> messagesState.isRefreshingThread && messagesState.detailContentOrNull() != null
+        }
         selectedTab == MobileAssistantTab.ORDERS -> ordersState.isRefreshing
-        selectedTab == MobileAssistantTab.PRODUCTS -> mobileProductsLoading
+        selectedTab == MobileAssistantTab.PRODUCTS -> mobileProductsLoading && mobileProducts.isNotEmpty()
         else -> false
     }
     val conversationVisible = selectedTab == MobileAssistantTab.MESSAGES &&
@@ -514,6 +522,7 @@ internal fun MobileAssistantScreen(
                             mobileProductsNextCursor = mobileProductsNextCursor,
                             mobileProductsTotal = mobileProductsTotal,
                             mobileProductsLoading = mobileProductsLoading,
+                            mobileProductsLoadingMore = mobileProductsLoadingMore,
                             mobileProductsSearch = mobileProductsSearch,
                             mobileProductsFilter = mobileProductsFilter,
                             mobileProductVariants = mobileProductVariants,
@@ -521,7 +530,7 @@ internal fun MobileAssistantScreen(
                             mobileProductsReadOnly = mobileProductsReadOnly,
                             mobileProductsNoAccess = mobileProductsNoAccess,
                             mobileOverlayScreen = mobileOverlayScreen,
-                            mobileNotifications = mobileNotifications,
+                            visibleOverlayNotifications = visibleOverlayNotifications,
                             mobileNotificationsLoading = mobileNotificationsLoading,
                             mobileNotificationFilter = mobileNotificationFilter,
                             messagesState = messagesState,
@@ -595,43 +604,7 @@ private fun RefreshPopupOverlay(
         enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 3 }),
         exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 3 }),
     ) {
-        Surface(
-            modifier = Modifier.widthIn(max = 320.dp),
-            color = colors.surface,
-            shape = RoundedCornerShape(DlaFlowDimensions.panelRadius),
-            border = BorderStroke(DlaFlowDimensions.borderWidth, colors.borderSubtle),
-            shadowElevation = 2.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(DlaFlowDimensions.inlineGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(colors.primarySoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        color = colors.primary,
-                        strokeWidth = 2.dp,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.dashboard_refreshing_title),
-                    modifier = Modifier.weight(1f, fill = false),
-                    color = colors.textStrong,
-                    fontFamily = DlaFlowInter,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.sp,
-                )
-            }
-        }
+        DlaFlowLoadingIndicator(colors, stringResource(R.string.dashboard_refreshing_title))
     }
 }
 
@@ -651,6 +624,7 @@ private fun AssistantContent(
     mobileProductsNextCursor: String?,
     mobileProductsTotal: Int,
     mobileProductsLoading: Boolean,
+    mobileProductsLoadingMore: Boolean,
     mobileProductsSearch: String,
     mobileProductsFilter: MobileProductFilter,
     mobileProductVariants: Map<String, List<MobileProductVariant>>,
@@ -658,7 +632,7 @@ private fun AssistantContent(
     mobileProductsReadOnly: Boolean,
     mobileProductsNoAccess: Boolean,
     mobileOverlayScreen: MobileAssistantOverlayScreen,
-    mobileNotifications: List<MobileAssistantNotification>,
+    visibleOverlayNotifications: List<DashboardNotification>,
     mobileNotificationsLoading: Boolean,
     mobileNotificationFilter: MobileNotificationFilter,
     messagesState: MessagesUiState,
@@ -829,11 +803,7 @@ private fun AssistantContent(
             if (mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS) {
                 NotificationsScreen(
                     colors = colors,
-                    notifications = if (mobileNotifications.isNotEmpty()) {
-                        mobileNotifications.map { it.toDashboardNotification() }
-                    } else {
-                        dashboard?.notifications.orEmpty()
-                    },
+                    visible = visibleOverlayNotifications,
                     loading = mobileNotificationsLoading,
                     selectedFilter = mobileNotificationFilter,
                     onFilterChange = onNotificationFilterChange,
@@ -880,6 +850,7 @@ private fun AssistantContent(
                         mobileProductsNextCursor = mobileProductsNextCursor,
                         mobileProductsTotal = mobileProductsTotal,
                         mobileProductsLoading = mobileProductsLoading,
+                        mobileProductsLoadingMore = mobileProductsLoadingMore,
                         mobileProductsSearch = mobileProductsSearch,
                         mobileProductsFilter = mobileProductsFilter,
                         mobileProductVariants = mobileProductVariants,
@@ -942,6 +913,7 @@ private fun ProductsTab(
     mobileProductsNextCursor: String?,
     mobileProductsTotal: Int,
     mobileProductsLoading: Boolean,
+    mobileProductsLoadingMore: Boolean,
     mobileProductsSearch: String,
     mobileProductsFilter: MobileProductFilter,
     mobileProductVariants: Map<String, List<MobileProductVariant>>,
@@ -960,7 +932,7 @@ private fun ProductsTab(
 
     ProductListHeader(
         colors = colors,
-        refreshing = mobileProductsLoading,
+        refreshing = mobileProductsLoading || mobileProductsLoadingMore,
         onRefresh = onRefresh,
     )
     ProductSearchField(
@@ -979,7 +951,7 @@ private fun ProductsTab(
         ProductsReadOnlyNotice(colors)
     }
     when {
-        mobileProductsLoading -> ProductListSkeleton(colors)
+        mobileProductsLoading && mobileProducts.isEmpty() -> ProductListSkeleton(colors)
         mobileProducts.isEmpty() -> ProductStateCard(
             colors = colors,
             icon = Icons.Rounded.Search,
@@ -1017,16 +989,17 @@ private fun ProductsTab(
             }
         }
     }
-    if (mobileProductsNextCursor != null && mobileProducts.isNotEmpty()) {
+    if (mobileProductsLoadingMore) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            DlaFlowLoadingIndicator(colors, stringResource(R.string.products_loading_more))
+        }
+    } else if (mobileProductsNextCursor != null && mobileProducts.isNotEmpty()) {
         DlaFlowSecondaryButton(
             colors = colors,
             icon = Icons.Rounded.Refresh,
-            text = if (mobileProductsLoading) "Pobieram..." else "Pokaż więcej",
-            onClick = {
-                if (!mobileProductsLoading) {
-                    onLoadMoreProducts()
-                }
-            },
+            text = stringResource(R.string.mobile_load_more),
+            enabled = !mobileProductsLoading,
+            onClick = onLoadMoreProducts,
         )
     }
 }
@@ -1297,7 +1270,6 @@ private fun MobileProductCard(
             ProductSmallActionButton(
                 colors = colors,
                 text = when {
-                    variantsLoading -> "Pobieram warianty"
                     variants != null -> "Ukryj warianty"
                     else -> "Pokaż warianty"
                 },
@@ -1305,7 +1277,7 @@ private fun MobileProductCard(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onToggleVariants,
             )
-            if (variantsLoading) {
+            if (variantsLoading && variants == null) {
                 Spacer(Modifier.height(7.dp))
                 ProductVariantSkeleton(colors)
             }
@@ -1965,7 +1937,7 @@ private fun AssistantPhotoTaskCard(
 @Composable
 private fun NotificationsScreen(
     colors: DlaFlowComposeColors,
-    notifications: List<DashboardNotification>,
+    visible: List<DashboardNotification>,
     loading: Boolean,
     selectedFilter: MobileNotificationFilter,
     onFilterChange: (MobileNotificationFilter) -> Unit,
@@ -1985,9 +1957,8 @@ private fun NotificationsScreen(
             onBack = onBack,
         )
         NotificationFilterTabs(colors, selectedFilter, onFilterChange)
-        val visible = filterDashboardNotifications(notifications, selectedFilter)
         DlaFlowCard(colors, accent = visible.any { toneColorKey(it.tone) == "attention" }) {
-            if (loading) {
+            if (loading && visible.isEmpty()) {
                 NotificationPreviewSkeleton(colors)
                 return@DlaFlowCard
             }

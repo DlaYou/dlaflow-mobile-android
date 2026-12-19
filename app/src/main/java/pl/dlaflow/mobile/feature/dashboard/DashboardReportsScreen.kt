@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,8 @@ import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowBackHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
+import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
+import pl.dlaflow.mobile.core.state.DlaFlowUiState
 
 @Composable
 internal fun DashboardReportsScreen(
@@ -40,7 +43,20 @@ internal fun DashboardReportsScreen(
         onBack = onBack,
     )
     if (content == null) {
-        Text(stringResource(R.string.dashboard_reports_unavailable), color = colors.textMuted)
+        if (state.contentState == DlaFlowUiState.Loading) {
+            DlaFlowCard(colors) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(3) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.38f).height(13.dp))
+                            DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.42f).height(16.dp))
+                        }
+                    }
+                }
+            }
+        } else {
+            Text(stringResource(R.string.dashboard_reports_unavailable), color = colors.textMuted)
+        }
         return
     }
     DlaFlowCard(colors) {

@@ -252,13 +252,14 @@ class MessagesFeatureScreenTest {
         }
 
         composeRule.onNodeWithTag("message_detail_loading_skeleton", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Wróć do wiadomości").assertIsDisplayed()
         composeRule.onAllNodesWithTag("message_detail_skeleton", useUnmergedTree = true).assertCountEquals(1)
         composeRule.onAllNodesWithText("Napisz wiadomość…", useUnmergedTree = true).assertCountEquals(0)
         composeRule.onAllNodesWithText("Zamówienie", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
-    fun detailRefreshHidesRetainedContentUntilRefreshCompletes() {
+    fun detailRefreshKeepsTheOpenConversationVisible() {
         composeRule.setContent {
             DlaFlowTheme(dark = false) { colors ->
                 MessagesFeatureScreen(
@@ -274,8 +275,8 @@ class MessagesFeatureScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag("message_detail_loading_skeleton", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onAllNodesWithText("Stara wiadomość", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithTag("message_detail_loading_skeleton", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onNodeWithText("Stara wiadomość").assertIsDisplayed()
     }
 
     @Test

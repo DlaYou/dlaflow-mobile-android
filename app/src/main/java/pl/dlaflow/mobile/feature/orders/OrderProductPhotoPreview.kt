@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,8 +36,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -50,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
+import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
 import pl.dlaflow.mobile.core.designsystem.DlaFlowThumbnailLoader
 
 private const val PreviewMaxDimension = 1_024
@@ -118,11 +116,7 @@ internal fun OrderProductPhotoPreview(
                     if (loadFinished) {
                         Text(stringResource(R.string.orders_product_photo_failed), color = colors.textStrong)
                     } else {
-                        val loadingLabel = stringResource(R.string.orders_product_photo_loading)
-                        CircularProgressIndicator(
-                            modifier = Modifier.semantics { contentDescription = loadingLabel },
-                            color = colors.primary,
-                        )
+                        DlaFlowLoadingIndicator(colors, stringResource(R.string.orders_product_photo_loading))
                     }
                 }
             }

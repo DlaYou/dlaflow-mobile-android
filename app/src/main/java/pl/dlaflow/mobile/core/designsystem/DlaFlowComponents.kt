@@ -8,6 +8,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,12 +28,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -417,6 +421,46 @@ internal fun DlaFlowSkeletonBlock(
                     start = Offset(sweepStart, 0f),
                     end = Offset(sweepStart + size.width, size.height),
                 ),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DlaFlowLoadingIndicator(
+    colors: DlaFlowComposeColors,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.widthIn(max = 320.dp),
+        color = colors.surface,
+        shape = RoundedCornerShape(DlaFlowDimensions.panelRadius),
+        border = BorderStroke(DlaFlowDimensions.borderWidth, colors.borderSubtle),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(DlaFlowDimensions.inlineGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(24.dp).clip(CircleShape).background(colors.primarySoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp).clearAndSetSemantics {},
+                    color = colors.primary,
+                    strokeWidth = 2.dp,
+                )
+            }
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f, fill = false),
+                color = colors.textStrong,
+                fontFamily = DlaFlowInter,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }

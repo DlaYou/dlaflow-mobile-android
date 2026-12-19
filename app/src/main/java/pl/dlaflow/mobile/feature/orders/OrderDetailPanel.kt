@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -141,9 +142,22 @@ internal fun OrderDetailPanel(
 
 @Composable
 private fun OrderDetailSkeleton(colors: DlaFlowComposeColors) {
-    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(146.dp))
-    repeat(2) {
-        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().height(92.dp))
+    DlaFlowCard(colors, accent = true) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            repeat(2) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.52f).height(12.dp))
+                    DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.78f).height(22.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.66f).height(14.dp))
+    }
+    DlaFlowCard(colors) {
+        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth(0.34f).height(15.dp))
+        Spacer(Modifier.height(8.dp))
+        DlaFlowSkeletonBlock(colors, Modifier.fillMaxWidth().aspectRatio(OrdersSingleProductPhotoAspectRatio))
     }
 }
 

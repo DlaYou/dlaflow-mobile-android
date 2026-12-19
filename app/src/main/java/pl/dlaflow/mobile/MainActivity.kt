@@ -289,6 +289,7 @@ class MainActivity : ComponentActivity() {
     private var mobileProductsNextCursor by mutableStateOf<String?>(null)
     private var mobileProductsTotal by mutableStateOf(0)
     private var mobileProductsLoading by mutableStateOf(false)
+    private var mobileProductsLoadingMore by mutableStateOf(false)
     private var mobileProductsSearch by mutableStateOf("")
     private var mobileProductsFilter by mutableStateOf(MobileProductFilter.ALL)
     private var mobileProductVariants by mutableStateOf<Map<String, List<MobileProductVariant>>>(emptyMap())
@@ -762,6 +763,7 @@ class MainActivity : ComponentActivity() {
                     mobileProductsNextCursor = mobileProductsNextCursor,
                     mobileProductsTotal = mobileProductsTotal,
                     mobileProductsLoading = mobileProductsLoading,
+                    mobileProductsLoadingMore = mobileProductsLoadingMore,
                     mobileProductsSearch = mobileProductsSearch,
                     mobileProductsFilter = mobileProductsFilter,
                     mobileProductVariants = mobileProductVariants,
@@ -2729,7 +2731,8 @@ class MainActivity : ComponentActivity() {
         }
         mobileProductsNextCursor = content?.nextCursor
         mobileProductsTotal = content?.total ?: 0
-        mobileProductsLoading = featureState.isRefreshing || featureState.isLoadingMore ||
+        mobileProductsLoadingMore = featureState.isLoadingMore
+        mobileProductsLoading = featureState.isRefreshing ||
             (featureState.activeListRequestId != null && content == null)
         mobileProductsSearch = featureState.query.search
         mobileProductsFilter = when (featureState.query.filter) {
@@ -2997,6 +3000,7 @@ class MainActivity : ComponentActivity() {
         mobileProductsNextCursor = null
         mobileProductsTotal = 0
         mobileProductsLoading = false
+        mobileProductsLoadingMore = false
         mobileProductVariants = emptyMap()
         mobileProductVariantsLoading = emptySet()
     }

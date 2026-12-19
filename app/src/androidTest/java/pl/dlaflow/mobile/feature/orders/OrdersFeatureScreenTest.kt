@@ -364,7 +364,7 @@ class OrdersFeatureScreenTest {
     }
 
     @Test
-    fun refreshingContentUsesSkeletonsInsteadOfStaleOrders() {
+    fun refreshingContentKeepsLoadedOrdersVisible() {
         setOrders(
             state = contentState().copy(isRefreshing = true),
             actions = mutableListOf(),
@@ -374,8 +374,8 @@ class OrdersFeatureScreenTest {
         composeRule.onNodeWithContentDescription("Odśwież").assertIsNotEnabled()
         composeRule.onNodeWithTag("orders_refresh_overlay").assertDoesNotExist()
         composeRule.onNodeWithText("Odświeżam zamówienia").assertDoesNotExist()
-        composeRule.onNodeWithText("Klient testowy").assertDoesNotExist()
-        composeRule.onNodeWithTag("orders_list_skeleton").assertIsDisplayed()
+        composeRule.onNodeWithText("Klient testowy").assertIsDisplayed()
+        composeRule.onNodeWithTag("orders_list_skeleton").assertDoesNotExist()
     }
 
     @Test

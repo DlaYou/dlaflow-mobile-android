@@ -78,6 +78,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
 import pl.dlaflow.mobile.core.designsystem.DlaFlowScreenHeader
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSkeletonBlock
+import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStateCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusField
 import pl.dlaflow.mobile.core.designsystem.dlaFlowHexColor
@@ -94,7 +95,6 @@ internal fun OrdersFeatureScreen(
     thumbnailLoader: DlaFlowThumbnailLoader,
     documentLoader: OrderDocumentLoader? = null,
     leadContent: @Composable () -> Unit,
-    leadLoadingContent: @Composable () -> Unit = {},
     onAction: (OrdersAction) -> Unit,
     onOpenMessages: (String) -> Unit = {},
 ) {
@@ -205,40 +205,39 @@ internal fun OrdersFeatureScreen(
                 description = if (succeeded) "" else stringResource(message.descriptionRes),
             )
         }
-        if (state.isRefreshing) {
-            if (!isTrash) leadLoadingContent()
-            OrdersListSkeleton(colors)
-        } else {
-            if (!isTrash) leadContent()
-            when (val listState = state.listState) {
-                DlaFlowUiState.Loading -> OrdersListSkeleton(colors)
-                DlaFlowUiState.Empty -> OrdersEmptyState(colors, isTrash)
-                is DlaFlowUiState.Content -> OrdersList(
+        if (!isTrash) leadContent()
+        when (val listState = state.listState) {
+            DlaFlowUiState.Loading -> OrdersListSkeleton(colors)
+            DlaFlowUiState.Empty -> OrdersEmptyState(colors, isTrash)
+            is DlaFlowUiState.Content -> OrdersList(
+                colors = colors,
+                content = listState.data,
+                thumbnailLoader = thumbnailLoader,
+                onOpenOrder = openOrder,
+            )
+            is DlaFlowUiState.Offline -> listState.lastContent?.let { retained ->
+                OrdersList(
                     colors = colors,
-                    content = listState.data,
+                    content = retained,
                     thumbnailLoader = thumbnailLoader,
                     onOpenOrder = openOrder,
                 )
-                is DlaFlowUiState.Offline -> listState.lastContent?.let { retained ->
-                    OrdersList(
-                        colors = colors,
-                        content = retained,
-                        thumbnailLoader = thumbnailLoader,
-                        onOpenOrder = openOrder,
-                    )
-                    OrdersFailureState(colors, state, onAction)
-                } ?: OrdersFailureState(colors, state, onAction)
+                OrdersFailureState(colors, state, onAction)
+            } ?: OrdersFailureState(colors, state, onAction)
 
-                is DlaFlowUiState.Error -> OrdersFailureState(colors, state, onAction)
-                DlaFlowUiState.NoAccess -> Unit
-            }
+            is DlaFlowUiState.Error -> OrdersFailureState(colors, state, onAction)
+            DlaFlowUiState.NoAccess -> Unit
         }
-        if (!state.isRefreshing && content?.nextOffset != null && content.items.isNotEmpty()) {
+        if (state.isLoadingMore) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                DlaFlowLoadingIndicator(colors, stringResource(R.string.orders_loading_more))
+            }
+        } else if (content?.nextOffset != null && content.items.isNotEmpty()) {
             DlaFlowSecondaryButton(
                 colors = colors,
                 icon = Icons.Rounded.Refresh,
-                text = stringResource(if (state.isLoadingMore) R.string.orders_loading_more else R.string.orders_load_more),
-                enabled = !state.isLoadingMore,
+                text = stringResource(R.string.mobile_load_more),
+                enabled = !state.isRefreshing,
                 onClick = { onAction(OrdersAction.LoadMore) },
             )
         }
@@ -602,7 +601,7 @@ private fun OrdersProductStrip(
     }
 }
 
-private const val OrdersSingleProductPhotoAspectRatio = 1.45f
+internal const val OrdersSingleProductPhotoAspectRatio = 1.45f
 
 private fun ordersDisplayProducts(order: OrdersListItem, fallbackName: String): List<OrdersListProduct> {
     if (order.products.isNotEmpty()) return order.products
