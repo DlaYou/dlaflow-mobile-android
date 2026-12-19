@@ -409,7 +409,7 @@
     <string name="notifications_back">Wróć z powiadomień</string>
     <string name="notifications_mark_visible_read">Oznacz widoczne jako przeczytane</string>
     <string name="notifications_unread">Nieprzeczytane</string>
-    <string name="notifications_load_older">Załaduj starsze</string>
+    <string name="notifications_retry_older">Spróbuj ponownie</string>
     <string name="notifications_loading_older">Wczytywanie starszych powiadomień…</string>
     <string name="notifications_empty">Brak powiadomień</string>
     <string name="notifications_empty_attention">Brak powiadomień wymagających uwagi</string>

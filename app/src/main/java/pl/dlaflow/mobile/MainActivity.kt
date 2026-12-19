@@ -776,7 +776,9 @@ class MainActivity : ComponentActivity() {
                     mobileOverlayScreen = mobileOverlayScreen,
                     mobileNotifications = mobileNotifications,
                     mobileNotificationsLoading = mobileNotificationsLoading,
-                    notificationsCanLoadMore = notificationsStateHolder.state.canonicalContentOrNull()?.nextOffset != null,
+                    notificationsNextOffset = notificationsStateHolder.state.canonicalContentOrNull()?.nextOffset,
+                    notificationsPaginationBusy = notificationsStateHolder.state.activeLoadRequestId != null ||
+                        notificationsStateHolder.state.isMarkingRead,
                     notificationsLoadingMore = notificationsStateHolder.state.isLoadingMore,
                     notificationsHistoryMessage = notificationsStateHolder.state.transientMessage,
                     mobileNotificationFilter = mobileNotificationFilter,

@@ -163,6 +163,7 @@ import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowIcon
 import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowLoadingIndicator
+import pl.dlaflow.mobile.core.designsystem.DlaFlowPaginationFooter
 import pl.dlaflow.mobile.core.designsystem.DlaFlowKeyValue
 import pl.dlaflow.mobile.core.designsystem.DlaFlowMetricBox
 import pl.dlaflow.mobile.core.designsystem.DlaFlowNotificationInboxRow
@@ -350,7 +351,8 @@ internal fun MobileAssistantScreen(
     mobileOverlayScreen: MobileAssistantOverlayScreen = MobileAssistantOverlayScreen.NONE,
     mobileNotifications: List<MobileAssistantNotification> = emptyList(),
     mobileNotificationsLoading: Boolean = false,
-    notificationsCanLoadMore: Boolean = false,
+    notificationsNextOffset: Int? = null,
+    notificationsPaginationBusy: Boolean = false,
     notificationsLoadingMore: Boolean = false,
     notificationsHistoryMessage: DlaFlowUiMessage? = null,
     mobileNotificationFilter: MobileNotificationFilter = MobileNotificationFilter.ALL,
@@ -546,7 +548,8 @@ internal fun MobileAssistantScreen(
                             mobileOverlayScreen = mobileOverlayScreen,
                             visibleOverlayNotifications = visibleOverlayNotifications,
                             mobileNotificationsLoading = mobileNotificationsLoading,
-                            notificationsCanLoadMore = notificationsCanLoadMore,
+                            notificationsNextOffset = notificationsNextOffset,
+                            notificationsPaginationBusy = notificationsPaginationBusy,
                             notificationsLoadingMore = notificationsLoadingMore,
                             notificationsHistoryMessage = notificationsHistoryMessage,
                             mobileNotificationFilter = mobileNotificationFilter,
@@ -654,7 +657,8 @@ private fun AssistantContent(
     mobileOverlayScreen: MobileAssistantOverlayScreen,
     visibleOverlayNotifications: List<DashboardNotification>,
     mobileNotificationsLoading: Boolean,
-    notificationsCanLoadMore: Boolean,
+    notificationsNextOffset: Int?,
+    notificationsPaginationBusy: Boolean,
     notificationsLoadingMore: Boolean,
     notificationsHistoryMessage: DlaFlowUiMessage?,
     mobileNotificationFilter: MobileNotificationFilter,
@@ -830,7 +834,8 @@ private fun AssistantContent(
                     colors = colors,
                     visible = visibleOverlayNotifications,
                     loading = mobileNotificationsLoading,
-                    canLoadMore = notificationsCanLoadMore,
+                    nextOffset = notificationsNextOffset,
+                    paginationBusy = notificationsPaginationBusy,
                     loadingMore = notificationsLoadingMore,
                     historyMessage = notificationsHistoryMessage,
                     selectedFilter = mobileNotificationFilter,
@@ -1952,7 +1957,8 @@ internal fun NotificationsScreen(
     colors: DlaFlowComposeColors,
     visible: List<DashboardNotification>,
     loading: Boolean,
-    canLoadMore: Boolean,
+    nextOffset: Int?,
+    paginationBusy: Boolean,
     loadingMore: Boolean,
     historyMessage: DlaFlowUiMessage?,
     selectedFilter: MobileNotificationFilter,
@@ -2012,7 +2018,7 @@ internal fun NotificationsScreen(
                     }
                 }
             }
-            visible.isEmpty() && !canLoadMore -> {
+            visible.isEmpty() && nextOffset == null -> {
                 val title = when (selectedFilter) {
                     MobileNotificationFilter.ALL -> R.string.notifications_empty
                     MobileNotificationFilter.ATTENTION -> R.string.notifications_empty_attention
@@ -2053,20 +2059,23 @@ internal fun NotificationsScreen(
         historyMessage?.let { message ->
             DlaFlowStatusStrip(colors, stringResource(message.titleRes))
         }
-        if (loadingMore) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                DlaFlowLoadingIndicator(colors, stringResource(R.string.notifications_loading_older))
-            }
-        } else if (canLoadMore) {
+        if (historyMessage != null && nextOffset != null && !loadingMore) {
             DlaFlowSecondaryButton(
                 colors = colors,
-                icon = Icons.Rounded.KeyboardArrowDown,
-                text = stringResource(R.string.notifications_load_older),
+                icon = Icons.Rounded.Refresh,
+                text = stringResource(R.string.notifications_retry_older),
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !loading,
+                enabled = !paginationBusy,
                 onClick = onLoadMore,
             )
         }
+        DlaFlowPaginationFooter(
+            colors = colors,
+            nextPage = nextOffset.takeIf { !loading && !loadingMore && !paginationBusy && historyMessage == null },
+            isLoading = loadingMore,
+            label = stringResource(R.string.notifications_loading_older),
+            onLoadMore = onLoadMore,
+        )
     }
 }
 

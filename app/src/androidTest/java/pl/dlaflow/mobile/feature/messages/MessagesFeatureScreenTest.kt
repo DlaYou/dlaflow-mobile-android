@@ -315,6 +315,53 @@ class MessagesFeatureScreenTest {
         }
     }
 
+    @Test
+    fun shortFilteredInboxLoadsAnotherPageAndShowsTheLoadingIndicator() {
+        val content = MessagesContent(
+            items = listOf(item("other", "read")),
+            total = 2,
+            nextCursor = "next-page",
+            unreadCount = 1,
+        )
+        val state = mutableStateOf(
+            MessagesUiState(
+                query = MessagesQuery(channel = MessagesChannel.SOCIAL),
+                listState = DlaFlowUiState.Content(content),
+            ),
+        )
+        var loadRequests = 0
+        composeRule.setContent {
+            DlaFlowTheme(dark = false) { colors ->
+                Column(Modifier.height(440.dp).verticalScroll(rememberScrollState())) {
+                    MessagesFeatureScreen(
+                        colors = colors,
+                        state = state.value,
+                        thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> null },
+                        onAction = { action ->
+                            if (action == MessagesAction.LoadMore) {
+                                loadRequests++
+                                state.value = state.value.copy(isLoadingMore = true)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Wczytywanie wiadomości…").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(1, loadRequests)
+            val matchingItem = item("matching", "new", providerId = "social").copy(subject = "Starsza rozmowa")
+            state.value = state.value.copy(
+                listState = DlaFlowUiState.Content(content.copy(items = content.items + matchingItem, nextCursor = null)),
+                isLoadingMore = false,
+            )
+        }
+        composeRule.onNodeWithText("Starsza rozmowa").assertIsDisplayed()
+        composeRule.onNodeWithText("Wczytywanie wiadomości…").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(1, loadRequests) }
+    }
+
     private fun item(
         id: String,
         status: String,
