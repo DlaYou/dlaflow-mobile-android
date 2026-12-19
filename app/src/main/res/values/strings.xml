@@ -123,8 +123,7 @@
     <string name="dashboard_time_minutes_ago">%1$d min temu</string>
     <string name="dashboard_time_hours_ago">%1$dh</string>
     <string name="dashboard_time_days_ago">%1$dd</string>
-    <string name="dashboard_refreshing_title">Odświeżanie danych...</string>
-    <string name="dashboard_refreshing_description">Pobieramy najnowsze informacje</string>
+    <string name="dashboard_refreshing_title">Odświeżanie danych…</string>
     <string name="dashboard_retry">Ponów</string>
     <string name="products_photo_tasks_title">Zdjęcia z telefonu</string>
     <string name="products_photo_tasks_empty">Brak zadań zdjęciowych.</string>

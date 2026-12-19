@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -381,6 +382,17 @@ internal fun MobileAssistantScreen(
     }
     val assistantVisible = route is MobileRoute.Assistant && session != null
     val backAction = mobileAssistantBackAction(route)
+    val isRefreshing = when {
+        mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> mobileNotificationsLoading
+        mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> dashboardState.isRefreshing
+        mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> photoTasksRefreshing
+        selectedTab == MobileAssistantTab.DASHBOARD -> dashboardState.isRefreshing
+        selectedTab == MobileAssistantTab.MESSAGES ->
+            messagesState.isRefreshing || messagesState.isLoadingMore || messagesState.isRefreshingThread
+        selectedTab == MobileAssistantTab.ORDERS -> ordersState.isRefreshing
+        selectedTab == MobileAssistantTab.PRODUCTS -> mobileProductsLoading
+        else -> false
+    }
     val conversationVisible = selectedTab == MobileAssistantTab.MESSAGES &&
         mobileOverlayScreen == MobileAssistantOverlayScreen.NONE &&
         messagesState.route is MessagesRoute.Detail
@@ -489,6 +501,7 @@ internal fun MobileAssistantScreen(
                             settingsState = settingsState,
                             settingsContent = settingsContent,
                             ordersState = ordersState,
+                            isRefreshing = isRefreshing,
                             onSettingsAction = onSettingsAction,
                             onDashboardAction = onDashboardAction,
                             onRefreshCurrentTab = onRefreshCurrentTab,
@@ -514,20 +527,11 @@ internal fun MobileAssistantScreen(
             if (assistantVisible) {
                 RefreshPopupOverlay(
                     colors = colors,
-                    visible = shouldShowRefreshOverlay(
-                        selectedTab = selectedTab,
-                        overlayScreen = mobileOverlayScreen,
-                        dashboardState = dashboardState,
-                        ordersState = ordersState,
-                        messagesState = messagesState,
-                        mobileProductsLoading = mobileProductsLoading,
-                        mobileNotificationsLoading = mobileNotificationsLoading,
-                    ),
+                    visible = isRefreshing,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
                         .zIndex(10f),
                 )
             }
@@ -548,25 +552,6 @@ internal fun MobileAssistantScreen(
     }
 }
 
-private fun shouldShowRefreshOverlay(
-    selectedTab: MobileAssistantTab,
-    overlayScreen: MobileAssistantOverlayScreen,
-    dashboardState: DashboardUiState,
-    ordersState: OrdersUiState,
-    messagesState: MessagesUiState,
-    mobileProductsLoading: Boolean,
-    mobileNotificationsLoading: Boolean,
-): Boolean = when (selectedTab) {
-    MobileAssistantTab.DASHBOARD,
-    MobileAssistantTab.MORE,
-    -> dashboardState.isRefreshing
-    MobileAssistantTab.MESSAGES -> messagesState.isRefreshing || messagesState.isLoadingMore
-    MobileAssistantTab.ORDERS -> ordersState.isRefreshing
-    MobileAssistantTab.PRODUCTS -> mobileProductsLoading
-}.let { tabRefreshing ->
-    if (overlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS) mobileNotificationsLoading else tabRefreshing
-}
-
 @Composable
 private fun RefreshPopupOverlay(
     colors: DlaFlowComposeColors,
@@ -576,60 +561,43 @@ private fun RefreshPopupOverlay(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
+        enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 3 }),
+        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 3 }),
     ) {
         Surface(
+            modifier = Modifier.widthIn(max = 320.dp),
             color = colors.surface,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, colors.primarySoftBorder),
-            shadowElevation = 3.dp,
+            shape = RoundedCornerShape(DlaFlowDimensions.panelRadius),
+            border = BorderStroke(DlaFlowDimensions.borderWidth, colors.borderSubtle),
+            shadowElevation = 2.dp,
         ) {
             Row(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(DlaFlowDimensions.inlineGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
                         .background(colors.primarySoft),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(17.dp),
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        color = colors.primary,
+                        strokeWidth = 2.dp,
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.dashboard_refreshing_title),
-                        color = colors.textStrong,
-                        fontFamily = DlaFlowInter,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(R.string.dashboard_refreshing_description),
-                        color = colors.textMuted,
-                        fontFamily = DlaFlowInter,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = colors.primary,
-                    strokeWidth = 2.dp,
+                Text(
+                    text = stringResource(R.string.dashboard_refreshing_title),
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = colors.textStrong,
+                    fontFamily = DlaFlowInter,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.sp,
                 )
             }
         }
@@ -666,6 +634,7 @@ private fun AssistantContent(
     settingsState: SettingsUiState,
     settingsContent: SettingsContent,
     ordersState: OrdersUiState,
+    isRefreshing: Boolean,
     onSettingsAction: (SettingsAction) -> Unit,
     onDashboardAction: (DashboardAction) -> Unit,
     onOrdersAction: (OrdersAction) -> Unit,
@@ -775,21 +744,12 @@ private fun AssistantContent(
         imageLoader.prefetch(urls)
     }
 
-    val isRefreshing = when {
-        mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> mobileNotificationsLoading
-        mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> dashboardState.isRefreshing
-        mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> photoTasksRefreshing
-        selectedTab == MobileAssistantTab.DASHBOARD -> dashboardState.isRefreshing
-        selectedTab == MobileAssistantTab.MESSAGES -> messagesState.isRefreshing || messagesState.isLoadingMore
-        selectedTab == MobileAssistantTab.ORDERS -> ordersState.isRefreshing
-        selectedTab == MobileAssistantTab.PRODUCTS -> mobileProductsLoading
-        else -> false
-    }
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefreshCurrentTab,
         state = rememberPullToRefreshState(),
         modifier = Modifier.fillMaxSize(),
+        indicator = {},
     ) {
         Column(
             modifier = Modifier
