@@ -325,33 +325,62 @@ class MainActivity : ComponentActivity() {
     private var pendingSmokePairingCode: String? = null
     private var pendingSmokePairingDeviceName: String? = null
     private var contentReadyForDisplay = false
-    private var keepSystemSplashVisible = true
-    private var initialContentStarted = false
+    private var startupLoadingStarted = false
+    private var playStartupLogo = false
     private var appInForeground = false
+    private var refreshAfterBackground = false
     private var startupHasSavedSession = false
     private var savedSessionVerificationInFlight = false
-    private var settingsAvatarRefreshToken: String? = null
+    private var settingsAccountRefreshToken: String? = null
     private var savedSessionRetryAttempt = 0
     private var sessionUiState by mutableStateOf(MobileSessionUiState.PAIRING)
     private var session by mutableStateOf<MobileSession?>(null)
 
+    private val beginStartupLoading = Runnable {
+        if (startupLoadingStarted || isFinishing || isDestroyed) return@Runnable
+        startupLoadingStarted = true
+        sessionTransitionOverlay?.show(
+            SessionTransitionStage.STARTING,
+            animateIn = false,
+            fadeStartupDetails = playStartupLogo,
+        )
+        startInitialContent()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
-        splashScreen.setKeepOnScreenCondition { keepSystemSplashVisible }
-        splashScreen.setOnExitAnimationListener { splashScreenView ->
-            splashScreenView.remove()
+        splashScreen.setOnExitAnimationListener { splash ->
+            splash.remove()
+            // Present the in-app logo after the system splash surface has been removed.
+            if (playStartupLogo && !startupLoadingStarted) {
+                dispatchHandler.removeCallbacks(startupLogoHandoff)
+                dispatchHandler.postDelayed(startupLogoHandoff, startupLogoRevealDelayMs)
+            }
         }
         super.onCreate(savedInstanceState)
         showSessionTransitionShell()
-        sessionTransitionOverlay?.show(SessionTransitionStage.STARTING, animateIn = false)
-        releaseSystemSplash()
-        dispatchHandler.postDelayed(::releaseSystemSplash, systemSplashFallbackDelayMs)
-        screenView.doOnPreDraw {
-            if (!initialContentStarted) {
-                initialContentStarted = true
-                dispatchHandler.post(::startInitialContent)
-            }
+
+        val firstLaunchInProcess = (application as DlaFlowMobileApplication).consumeFirstMainActivityLaunch()
+        playStartupLogo = firstLaunchInProcess && savedInstanceState == null
+        if (!playStartupLogo) {
+            beginStartupLoading.run()
+            return
         }
+
+        sessionTransitionOverlay?.showStartupLogo()
+        screenView.doOnPreDraw {
+            // Some launches can draw without a system splash exit callback.
+            dispatchHandler.postDelayed(startupLogoHandoff, startupLogoHandoffDelayMs)
+        }
+    }
+
+    private val startupLogoHandoff = Runnable { startStartupLogoTransition() }
+
+    private fun startStartupLogoTransition() {
+        dispatchHandler.removeCallbacks(startupLogoHandoff)
+        if (!playStartupLogo || isFinishing || isDestroyed) return
+        val overlay = sessionTransitionOverlay ?: return
+        overlay.animateStartupLogo { dispatchHandler.post(beginStartupLoading) }
     }
 
     private fun startInitialContent() {
@@ -366,7 +395,6 @@ class MainActivity : ComponentActivity() {
             session = savedSession
             sessionUiState = if (savedSession == null) MobileSessionUiState.PAIRING else MobileSessionUiState.CHECKING
         }
-        releaseSystemSplash()
         render()
         if (consumeSmokePairingIntent()) {
             return
@@ -392,8 +420,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         openPendingOrderIfReady()
-        session?.token?.let(photoTasksCoordinator::refresh)
-        ensureSelectedTabLoaded()
+        if (!refreshAfterBackground) {
+            session?.token?.let(photoTasksCoordinator::refresh)
+            ensureSelectedTabLoaded()
+        }
         if (intent.getBooleanExtra(DlaFlowDeepLinks.extraOpenAppUpdate, false)) {
             selectedTab = MobileAssistantTab.MORE
             settingsStateHolder.select(SettingsKind.APP)
@@ -404,6 +434,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        dispatchHandler.removeCallbacks(startupLogoHandoff)
+        dispatchHandler.removeCallbacks(beginStartupLoading)
+        sessionTransitionOverlay?.cancelAnimations()
         dispatchHandler.removeCallbacks(savedSessionRetryRunnable)
         stopPhotoTaskDispatchPolling()
         clearGalleryUploadQueue()
@@ -422,7 +455,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         appInForeground = true
+        val shouldRefresh = refreshAfterBackground
+        refreshAfterBackground = false
         if (!::sessionStore.isInitialized) {
+            if (!playStartupLogo) beginStartupLoading.run()
             return
         }
         render()
@@ -435,6 +471,7 @@ class MainActivity : ComponentActivity() {
                 }
                 return
             }
+            if (shouldRefresh) session?.let(::refreshAfterReturningToApp)
         } else if (session != null) {
             retrySavedSessionVerification()
         }
@@ -453,11 +490,23 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (playStartupLogo && !startupLoadingStarted) {
+            playStartupLogo = false
+            dispatchHandler.removeCallbacks(startupLogoHandoff)
+            dispatchHandler.removeCallbacks(beginStartupLoading)
+            sessionTransitionOverlay?.cancelAnimations()
+        }
+        refreshAfterBackground = !isChangingConfigurations && sessionUiState == MobileSessionUiState.CONNECTED
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
         val pairingScan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
         if (pairingScan != null) {
+            refreshAfterBackground = false
             if (pendingQrScanMode == QrScanMode.PACKAGE) {
                 handlePackageScanCapture(pairingScan.contents)
             } else {
@@ -558,6 +607,7 @@ class MainActivity : ComponentActivity() {
             searchScheduler = productsSearchScheduler,
             onFeedback = ::handleProductsFeedback,
             onUnauthorized = ::handleProductsUnauthorized,
+            onForegroundStateChanged = ::syncProductsUiState,
         )
     }
     private val photoTasksStateHolder = PhotoTasksStateHolder()
@@ -735,7 +785,7 @@ class MainActivity : ComponentActivity() {
                         mobileOverlayScreen = MobileAssistantOverlayScreen.NONE
                         selectedTab = it
                         if (openingSettings) {
-                            session?.let(::refreshSettingsAvatar)
+                            session?.let(::refreshConnectedAccount)
                         }
                         if (it == MobileAssistantTab.ORDERS) {
                             ensureOrdersLoaded(showFeedback = false, refreshExisting = false)
@@ -1090,11 +1140,11 @@ class MainActivity : ComponentActivity() {
         syncPushInstallation(verifiedSession)
         render()
         setStatus("Telefon jest połączony.")
+        refreshDashboardIfIdle()
         completeSessionTransition {
             requestNotificationPermissionIfNeeded()
             DlaFlowBackgroundSyncService.start(this)
             startPhotoTaskDispatchPolling()
-            refreshDashboardIfIdle()
             notificationsCoordinator.refresh(verifiedSession.token, allowUnauthorizedRetry = false)
             messagesCoordinator.refresh(verifiedSession.token, allowUnauthorizedRetry = false)
             photoTasksCoordinator.refresh(verifiedSession.token)
@@ -1274,6 +1324,18 @@ class MainActivity : ComponentActivity() {
         session?.token?.let(photoTasksCoordinator::refresh)
     }
 
+    private fun refreshAfterReturningToApp(activeSession: MobileSession) {
+        val token = activeSession.token
+        refreshDashboardIfIdle()
+        ordersCoordinator.refreshOnForeground(token)
+        productsCoordinator.refreshOnForeground(token)
+        messagesCoordinator.refreshOnForeground(token)
+        notificationsCoordinator.refresh(token, onForegroundReturn = true)
+        if (photoTasksStateHolder.state.activeRefreshRequestId == null) photoTasksCoordinator.refresh(token)
+        refreshConnectedAccount(activeSession)
+        refreshAppUpdate(showStatus = false)
+    }
+
     private fun refreshCurrentTab() {
         val currentSession = session ?: return
         when {
@@ -1286,7 +1348,7 @@ class MainActivity : ComponentActivity() {
             mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> {
                 if (photoTasksCoordinator.refresh(currentSession.token)) render()
             }
-            selectedTab == MobileAssistantTab.MORE -> refreshSettingsAvatar(currentSession)
+            selectedTab == MobileAssistantTab.MORE -> refreshConnectedAccount(currentSession)
             selectedTab == MobileAssistantTab.DASHBOARD -> {
                 dashboardCoordinator.refresh(currentSession.token, showFeedback = true)
                 photoTasksCoordinator.refresh(currentSession.token)
@@ -1308,17 +1370,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun refreshSettingsAvatar(activeSession: MobileSession) {
+    private fun refreshConnectedAccount(activeSession: MobileSession) {
         val token = activeSession.token
-        if (settingsAvatarRefreshToken == token) return
-        settingsAvatarRefreshToken = token
+        if (settingsAccountRefreshToken == token) return
+        settingsAccountRefreshToken = token
         val api = mobileApiClientForSession(sessionStore)
         executor.execute {
             val verified = runCatching { api.verifySession(token) }.getOrNull()
             runOnUiThread {
-                if (settingsAvatarRefreshToken == token) settingsAvatarRefreshToken = null
+                if (settingsAccountRefreshToken == token) settingsAccountRefreshToken = null
                 if (verified != null && isCurrentSessionToken(token) && isStoredSessionToken(token)) {
-                    session = session?.copy(avatarUrl = verified.avatarUrl)
+                    session = verified
                 }
             }
         }
@@ -1363,7 +1425,8 @@ class MainActivity : ComponentActivity() {
         confirmRevokedSession(
             error = error,
             fallbackMessage = "Nie udało się pobrać zamówień.",
-            showNonAuthStatus = true,
+            showNonAuthStatus = operation != OrdersLoadOperation.ForegroundListRefresh &&
+                (operation !is OrdersLoadOperation.Detail || !operation.retainContent),
             onSessionValid = {
                 if (allowRetry) {
                     session?.token?.let { token ->
@@ -2642,7 +2705,8 @@ class MainActivity : ComponentActivity() {
         }
         mobileProductsNextCursor = content?.nextCursor
         mobileProductsTotal = content?.total ?: 0
-        mobileProductsLoading = featureState.activeListRequestId != null
+        mobileProductsLoading = featureState.isRefreshing || featureState.isLoadingMore ||
+            (featureState.activeListRequestId != null && content == null)
         mobileProductsSearch = featureState.query.search
         mobileProductsFilter = when (featureState.query.filter) {
             pl.dlaflow.mobile.feature.products.ProductsFilter.ALL -> MobileProductFilter.ALL
@@ -3103,10 +3167,6 @@ class MainActivity : ComponentActivity() {
         render()
     }
 
-    private fun releaseSystemSplash() {
-        keepSystemSplashVisible = false
-    }
-
     private fun completeSessionTransition(onHidden: (() -> Unit)? = null) {
         val overlay = sessionTransitionOverlay
         if (overlay == null || overlay.visibility != View.VISIBLE) {
@@ -3405,7 +3465,8 @@ class MainActivity : ComponentActivity() {
         private const val extraSmokeApiUrl = "pl.dlaflow.mobile.SMOKE_API_URL"
         private const val extraSmokePairingCode = "pl.dlaflow.mobile.SMOKE_PAIRING_CODE"
         private const val extraSmokePairingDeviceName = "pl.dlaflow.mobile.SMOKE_PAIRING_DEVICE_NAME"
-        private const val systemSplashFallbackDelayMs = 1_200L
+        private const val startupLogoRevealDelayMs = 180L
+        private const val startupLogoHandoffDelayMs = 2_000L
         private const val photoResultRequestCodeMin = 4_200
         private const val photoResultRequestCodeMax = 65_000
     }

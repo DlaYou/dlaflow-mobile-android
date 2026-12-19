@@ -217,6 +217,7 @@ internal data class MessagesListRequest(
     val cursor: String?,
     val mode: MessagesListLoadMode,
     val knownThreadIds: List<String> = emptyList(),
+    val retainedItemCount: Int? = null,
 )
 
 internal data class MessagesDetailRequest(

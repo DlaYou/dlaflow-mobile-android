@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -69,7 +70,9 @@ class MessagesFeatureScreenTest {
                             MessagesContent(
                                 items = listOf(
                                     item("new", "new"),
-                                    item("unread", "unread", providerId = "social", providerLabel = "Social"),
+                                    item("unread", "unread", providerId = "social", providerLabel = "Social")
+                                        .copy(customerName = "Marta Nowak", subject = "Dostawa do paczkomatu"),
+                                    item("read", "read").copy(customerName = "Tomasz Wrona", subject = "Potwierdzenie odbioru"),
                                 ),
                                 total = 23,
                                 nextCursor = null,
@@ -85,17 +88,17 @@ class MessagesFeatureScreenTest {
 
         composeRule.onNodeWithText("Wszystkie").assertIsDisplayed()
         composeRule.onNodeWithText("23").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Nieprzeczytane").assertCountEquals(2)
+        composeRule.onNodeWithText("Nieprzeczytane").assertIsDisplayed()
         composeRule.onNodeWithText("6").assertIsDisplayed()
-        composeRule.onNodeWithText("Nowe").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("message_source_slot", useUnmergedTree = true).assertCountEquals(2)
-        composeRule.onNodeWithContentDescription("Źródło: Allegro", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Nowe", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithTag("message_source_slot", useUnmergedTree = true).assertCountEquals(3)
+        composeRule.onAllNodes(hasContentDescription("Źródło: Allegro"), useUnmergedTree = true).assertCountEquals(2)
         composeRule.onNodeWithContentDescription("Źródło: Social", useUnmergedTree = true).assertIsDisplayed()
         captureSyntheticPreview("messages-controls-light")
-        composeRule.onNodeWithContentDescription("Odśwież wiadomości")
-            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
-        composeRule.runOnIdle { assertEquals(listOf(MessagesAction.Refresh), actions) }
         composeRule.onNodeWithText("Oznacz wszystkie jako przeczytane").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Więcej opcji wiadomości").performClick()
+        composeRule.onNodeWithText("Odśwież wiadomości").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.runOnIdle { assertEquals(listOf(MessagesAction.Refresh), actions) }
         composeRule.onNodeWithContentDescription("Więcej opcji wiadomości").performClick()
         composeRule.onNodeWithText("Oznacz wszystkie jako przeczytane")
             .assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp).performClick()
@@ -139,8 +142,8 @@ class MessagesFeatureScreenTest {
             assertEquals(listOf(MessagesAction.MarkAllRead, MessagesAction.FilterChanged(MessagesFilter.UNREAD)), actions)
             state.value = state.value.copy(isRefreshing = true, isMarkingAllRead = true)
         }
-        composeRule.onNodeWithContentDescription("Odśwież wiadomości").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Więcej opcji wiadomości").performClick()
+        composeRule.onNodeWithText("Odśwież wiadomości").assertIsNotEnabled()
         markAll.assertIsNotEnabled()
         composeRule.runOnIdle { state.value = state.value.copy(isMarkingAllRead = false, activeMutationRequestId = 31L) }
         markAll.assertIsNotEnabled()
@@ -198,6 +201,41 @@ class MessagesFeatureScreenTest {
     }
 
     @Test
+    fun chatShowsLinkedOrderAboveMessagesAndKeepsReplyAtBottom() {
+        val actions = mutableListOf<MessagesAction>()
+        val thread = detail().copy(
+            subject = "Pytanie o wysyłkę",
+            relatedOrder = MessageRelatedOrder("order-350", "350", 129.0, "PLN", "Wysłane", "success", "", emptyList()),
+            messages = listOf(
+                MessageBubble("m1", "Anna Kowalska", MessageDirection.INBOUND, "Czy paczka została już wysłana?", "", "read", emptyList()),
+                MessageBubble("m2", "DlaFlow", MessageDirection.OUTBOUND, "Tak, kurier odebrał ją rano. Numer przesyłki jest w zamówieniu.", "", "sent", emptyList()),
+            ),
+        )
+        val state = MessagesUiState(route = MessagesRoute.Detail(thread.id), detailState = DlaFlowUiState.Content(thread))
+        composeRule.setContent {
+            DlaFlowTheme(dark = false) { colors ->
+                Column(Modifier.width(390.dp).height(600.dp).background(colors.appBg)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        MessagesFeatureScreen(colors, state, DlaFlowThumbnailLoader { _, _ -> null }, actions::add)
+                    }
+                    MessageReplyComposer(colors, state, actions::add)
+                }
+            }
+        }
+
+        val order = composeRule.onNodeWithText("Zamówienie #350")
+        val firstMessage = composeRule.onNodeWithText("Czy paczka została już wysłana?")
+        val input = composeRule.onNodeWithContentDescription("Treść odpowiedzi do klienta")
+        order.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        input.assertIsDisplayed()
+        assertTrue(order.getUnclippedBoundsInRoot().top < firstMessage.getUnclippedBoundsInRoot().top)
+        assertTrue(firstMessage.getUnclippedBoundsInRoot().bottom < input.getUnclippedBoundsInRoot().top)
+        captureSyntheticPreview("messages-thread-light")
+        order.performClick()
+        composeRule.runOnIdle { assertEquals(listOf(MessagesAction.OpenRelatedOrder("350")), actions) }
+    }
+
+    @Test
     fun detailLoadingShowsFullSkeletonInsteadOfStaleConversationChrome() {
         composeRule.setContent {
             DlaFlowTheme(dark = false) { colors ->
@@ -215,7 +253,7 @@ class MessagesFeatureScreenTest {
 
         composeRule.onNodeWithTag("message_detail_loading_skeleton", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onAllNodesWithTag("message_detail_skeleton", useUnmergedTree = true).assertCountEquals(1)
-        composeRule.onAllNodesWithText("Napisz wiadomość...", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Napisz wiadomość…", useUnmergedTree = true).assertCountEquals(0)
         composeRule.onAllNodesWithText("Zamówienie", useUnmergedTree = true).assertCountEquals(0)
     }
 

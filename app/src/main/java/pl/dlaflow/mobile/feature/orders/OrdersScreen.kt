@@ -28,7 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -40,6 +40,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -70,6 +71,7 @@ import java.util.Locale
 import pl.dlaflow.mobile.R
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
+import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
 import pl.dlaflow.mobile.core.designsystem.DlaFlowFilterChip
 import pl.dlaflow.mobile.core.designsystem.DlaFlowHeaderIconButton
 import pl.dlaflow.mobile.core.designsystem.DlaFlowSearchField
@@ -90,19 +92,34 @@ internal fun OrdersFeatureScreen(
     modifier: Modifier = Modifier,
     state: OrdersUiState,
     thumbnailLoader: DlaFlowThumbnailLoader,
+    documentLoader: OrderDocumentLoader? = null,
     leadContent: @Composable () -> Unit,
     leadLoadingContent: @Composable () -> Unit = {},
     onAction: (OrdersAction) -> Unit,
     onOpenMessages: (String) -> Unit = {},
 ) {
     val content = state.listContentOrNull()
+    val detailRoute = state.route as? OrdersRoute.Detail
+    var relatedOrder by rememberSaveable { mutableStateOf<String?>(null) }
+    var relatedSection by rememberSaveable { mutableStateOf<OrderRelatedSection?>(null) }
+    LaunchedEffect(detailRoute?.orderNumber) {
+        if (detailRoute?.orderNumber != relatedOrder) {
+            relatedOrder = null
+            relatedSection = null
+        }
+    }
+    val openOrder: (String, OrderRelatedSection?) -> Unit = { orderNumber, section ->
+        relatedOrder = orderNumber
+        relatedSection = section
+        onAction(OrdersAction.OpenOrder(orderNumber))
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("orders_feature_root"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val detailRoute = state.route as? OrdersRoute.Detail
+
         if (detailRoute != null) {
             OrderDetailPanel(
                 colors = colors,
@@ -112,6 +129,12 @@ internal fun OrdersFeatureScreen(
                 onClose = { onAction(OrdersAction.CloseDetail) },
                 onRetry = { onAction(OrdersAction.Retry) },
                 onOpenMessages = onOpenMessages,
+                documentLoader = documentLoader,
+                relatedSection = relatedSection.takeIf { relatedOrder == detailRoute.orderNumber },
+                onRelatedSectionChange = { section ->
+                    relatedOrder = detailRoute.orderNumber
+                    relatedSection = section
+                },
                 onChangeFolder = { id, inTrash -> onAction(OrdersAction.ChangeFolder(id, inTrash)) },
                 isChangingFolder = state.isChangingFolder,
                 folderChangeMessage = state.folderChangeMessage,
@@ -194,14 +217,14 @@ internal fun OrdersFeatureScreen(
                     colors = colors,
                     content = listState.data,
                     thumbnailLoader = thumbnailLoader,
-                    onOpenOrder = { onAction(OrdersAction.OpenOrder(it)) },
+                    onOpenOrder = openOrder,
                 )
                 is DlaFlowUiState.Offline -> listState.lastContent?.let { retained ->
                     OrdersList(
                         colors = colors,
                         content = retained,
                         thumbnailLoader = thumbnailLoader,
-                        onOpenOrder = { onAction(OrdersAction.OpenOrder(it)) },
+                        onOpenOrder = openOrder,
                     )
                     OrdersFailureState(colors, state, onAction)
                 } ?: OrdersFailureState(colors, state, onAction)
@@ -228,7 +251,7 @@ private fun OrdersOverflowMenu(colors: DlaFlowComposeColors, onOpenTrash: () -> 
     Box {
         DlaFlowHeaderIconButton(
             colors = colors,
-            icon = Icons.Rounded.MoreVert,
+            icon = Icons.Rounded.MoreHoriz,
             contentDescription = stringResource(R.string.orders_more_actions),
             onClick = { expanded = true },
         )
@@ -354,11 +377,13 @@ private fun OrdersList(
     colors: DlaFlowComposeColors,
     content: OrdersListContent,
     thumbnailLoader: DlaFlowThumbnailLoader,
-    onOpenOrder: (String) -> Unit,
+    onOpenOrder: (String, OrderRelatedSection?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         content.items.forEach { order ->
-            OrdersListCard(colors, order, thumbnailLoader) { onOpenOrder(order.orderNumber) }
+            OrdersListCard(colors, order, thumbnailLoader) { section ->
+                onOpenOrder(order.orderNumber, section)
+            }
         }
     }
 }
@@ -368,15 +393,20 @@ private fun OrdersListCard(
     colors: DlaFlowComposeColors,
     order: OrdersListItem,
     thumbnailLoader: DlaFlowThumbnailLoader,
-    onClick: () -> Unit,
+    onOpen: (OrderRelatedSection?) -> Unit,
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button) { onOpen(null) },
     ) {
-        DlaFlowCard(colors) {
+        DlaFlowCard(
+            colors = colors,
+            bottomPadding = ordersRelatedBottomPadding(
+                order.badges.messages, order.badges.shipments, order.badges.documents,
+            ),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -422,6 +452,7 @@ private fun OrdersListCard(
                 messages = order.badges.messages,
                 shipments = order.badges.shipments,
                 documents = order.badges.documents,
+                onOpen = onOpen,
             )
         }
     }
@@ -696,56 +727,77 @@ internal fun ordersToneColor(colors: DlaFlowComposeColors, tone: String): Color 
 internal fun ordersFulfillmentStatusColor(colors: DlaFlowComposeColors, order: OrdersListItem): Color =
     dlaFlowHexColor(order.statusColor) ?: ordersToneColor(colors, order.statusTone)
 
+internal fun ordersRelatedBottomPadding(messages: Int, shipments: Int, documents: Int) =
+    if (messages > 0 || shipments > 0 || documents > 0) 4.dp else DlaFlowDimensions.cardPadding
+
 @Composable
 internal fun OrdersRelatedCounts(
     colors: DlaFlowComposeColors,
     messages: Int,
     shipments: Int,
     documents: Int,
+    onOpen: (OrderRelatedSection) -> Unit,
 ) {
     if (messages <= 0 && shipments <= 0 && documents <= 0) return
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(4.dp))
     HorizontalDivider(color = colors.borderSubtle)
     FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (messages > 0) {
             OrdersRelatedCount(
                 colors, Icons.Rounded.ChatBubbleOutline,
                 stringResource(R.string.orders_value_message_count, messages),
+                onClick = { onOpen(OrderRelatedSection.MESSAGES) },
             )
         }
         if (shipments > 0) {
             OrdersRelatedCount(
                 colors, Icons.Rounded.LocalShipping,
                 stringResource(R.string.orders_value_shipment_count, shipments),
+                onClick = { onOpen(OrderRelatedSection.SHIPMENTS) },
             )
         }
         if (documents > 0) {
             OrdersRelatedCount(
                 colors, Icons.Rounded.Description,
                 stringResource(R.string.orders_value_document_count, documents),
+                onClick = { onOpen(OrderRelatedSection.DOCUMENTS) },
             )
         }
     }
 }
 
 @Composable
-private fun OrdersRelatedCount(colors: DlaFlowComposeColors, icon: ImageVector, label: String) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(
+private fun OrdersRelatedCount(
+    colors: DlaFlowComposeColors,
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
         modifier = Modifier
-            .background(colors.surfaceSubtle, shape)
-            .border(1.dp, colors.borderSubtle, shape)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .heightIn(min = DlaFlowDimensions.minimumTouchTarget)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
-        Text(label, color = colors.textStrong, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(colors.surface)
+                .border(DlaFlowDimensions.borderWidth, colors.border, shape)
+                .padding(horizontal = 7.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+            Text(label, color = colors.textStrong, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
+        }
     }
 }
 
@@ -888,7 +940,7 @@ private fun OrderTimingLine(colors: DlaFlowComposeColors, order: OrdersListItem)
     }
 }
 
-private fun ordersShippingDeadlineColor(colors: DlaFlowComposeColors, value: String): Color {
+internal fun ordersShippingDeadlineColor(colors: DlaFlowComposeColors, value: String): Color {
     return when (ordersDeadlinePresentation(value).kind) {
         OrdersDeadlineKind.OVERDUE -> colors.danger
         OrdersDeadlineKind.MINUTES,

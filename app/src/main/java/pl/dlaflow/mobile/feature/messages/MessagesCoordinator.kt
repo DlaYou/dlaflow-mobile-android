@@ -2,6 +2,7 @@ package pl.dlaflow.mobile.feature.messages
 
 import java.util.UUID
 import java.util.concurrent.Executor
+import pl.dlaflow.mobile.core.network.refreshLoadedPages
 
 internal class MessagesCoordinator(
     private val stateHolder: MessagesStateHolder,
@@ -45,6 +46,18 @@ internal class MessagesCoordinator(
             executeList(token, request, MessagesOperation.ListRefresh, false)
         }
         return true
+    }
+
+    fun refreshOnForeground(token: String) {
+        val pending = pendingReadAllRequest
+        if (pending != null && pending.sessionKey == token && stateHolder.isCurrentReadAll(pending)) {
+            scheduleStatus(token, pending)
+            return
+        }
+        val list = stateHolder.beginForegroundListRefresh(token)
+        val detail = stateHolder.beginSilentDetailSync(token, onForegroundReturn = true)
+        if (list != null) executeList(token, list, MessagesOperation.ListRefresh, allowUnauthorizedRetry = false)
+        if (detail != null) executeDetail(token, detail, MessagesOperation.Detail(detail.threadId, detail.mode), allowUnauthorizedRetry = false)
     }
 
     fun markAllRead(token: String, allowUnauthorizedRetry: Boolean = true, requestId: String = UUID.randomUUID().toString()): Boolean {
@@ -151,7 +164,13 @@ internal class MessagesCoordinator(
 
     private fun executeList(token: String, request: MessagesListRequest, operation: MessagesOperation, allowUnauthorizedRetry: Boolean) {
         executor.execute {
-            runCatching { gateway.loadPage(token, request.query, request.cursor, request.knownThreadIds) }
+            runCatching {
+                val first = gateway.loadPage(token, request.query, request.cursor, request.knownThreadIds)
+                val count = request.retainedItemCount ?: return@runCatching first
+                refreshLoadedPages(first, count, MessagesContent::items, MessagesContent::nextCursor,
+                    { it.id }, { gateway.loadPage(token, request.query, it, emptyList()) },
+                    { page, items, next -> page.copy(items = items, nextCursor = next) })
+            }
                 .onSuccess { content -> postToMain { if (stateHolder.acceptListSuccess(request, content)) onStateChanged() } }
                 .onFailure { error -> postToMain { handleListFailure(token, request, operation, error, allowUnauthorizedRetry) } }
         }

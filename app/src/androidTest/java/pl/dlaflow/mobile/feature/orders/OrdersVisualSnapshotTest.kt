@@ -129,7 +129,9 @@ class OrdersVisualSnapshotTest {
         ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK"),
         ).use { it.readBytes() }
-        preview.assertDoesNotExist()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("orders_detail_photo_preview").fetchSemanticsNodes().isEmpty()
+        }
         thumbnail.assertIsDisplayed()
     }
 

@@ -104,7 +104,7 @@ internal fun OrderProductPhotoPreview(
             }
             val bitmap = photo
             if (bitmap != null) {
-                ZoomableOrderProductPhoto(
+                ZoomableOrderPreview(
                     colors = colors,
                     bitmap = bitmap,
                     description = stringResource(R.string.orders_label_product_image, item.name),
@@ -136,7 +136,7 @@ private suspend fun DlaFlowThumbnailLoader.loadPreview(url: String): ImageBitmap
         .getOrNull()
 
 @Composable
-private fun ZoomableOrderProductPhoto(
+internal fun ZoomableOrderPreview(
     colors: DlaFlowComposeColors,
     bitmap: ImageBitmap,
     description: String,

@@ -12,6 +12,30 @@ import pl.dlaflow.mobile.core.state.DlaFlowUiState
 
 class ProductsCoordinatorTest {
     @Test
+    fun `returning refreshes expanded product variants in place`() {
+        var stock = 2
+        val harness = ProductsHarness(variantsLoader = { _, id -> listOf(variantItem("v1", id).copy(stock = stock)) })
+        harness.coordinator.resetList("session-a", ProductsQuery(), showFeedback = false)
+        harness.executor.runNext()
+        harness.mainQueue.runNext()
+        harness.coordinator.toggleVariants("session-a", "p1", showFeedback = false)
+        harness.executor.runNext()
+        harness.mainQueue.runNext()
+        stock = 5
+
+        harness.coordinator.refreshOnForeground("session-a")
+        harness.executor.runNext()
+        harness.mainQueue.runNext()
+
+        assertEquals(DlaFlowUiState.Content(listOf(variantItem("v1", "p1"))), harness.holder.state.variants["p1"])
+        harness.executor.runNext()
+        harness.mainQueue.runNext()
+        assertEquals(setOf("p1"), harness.holder.state.expandedProductIds)
+        assertEquals(DlaFlowUiState.Content(listOf(variantItem("v1", "p1").copy(stock = 5))), harness.holder.state.variants["p1"])
+        assertTrue(harness.feedback.isEmpty())
+    }
+
+    @Test
     fun `list result reaches state only through main queue`() {
         val harness = ProductsHarness()
         harness.coordinator.resetList("session-a", ProductsQuery(), showFeedback = true)

@@ -25,8 +25,9 @@ internal class NotificationsCoordinator(
     fun refresh(
         token: String,
         allowUnauthorizedRetry: Boolean = true,
+        onForegroundReturn: Boolean = false,
     ): Boolean {
-        val request = stateHolder.beginLoad(token) ?: return false
+        val request = stateHolder.beginLoad(token, onForegroundReturn) ?: return false
         executeLoad(token, request, allowUnauthorizedRetry)
         return true
     }

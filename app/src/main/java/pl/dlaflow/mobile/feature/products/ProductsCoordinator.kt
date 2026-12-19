@@ -1,6 +1,7 @@
 package pl.dlaflow.mobile.feature.products
 
 import java.util.concurrent.Executor
+import pl.dlaflow.mobile.core.network.refreshLoadedPages
 import pl.dlaflow.mobile.core.state.DlaFlowUiState
 
 internal fun interface ProductsScheduledTask {
@@ -30,6 +31,7 @@ internal class ProductsCoordinator(
     private val searchScheduler: ProductsSearchScheduler,
     private val onFeedback: (ProductsFeedback) -> Unit,
     private val onUnauthorized: (Throwable, ProductsOperation, Boolean, () -> Unit, () -> Unit) -> Unit,
+    private val onForegroundStateChanged: () -> Unit = {},
 ) {
     private var searchGeneration = 0L
     private var pendingSearch: ProductsScheduledTask? = null
@@ -72,6 +74,13 @@ internal class ProductsCoordinator(
         cancelPendingSearch()
         val request = stateHolder.beginListRefresh(token)
         executeList(token, request, showFeedback, allowUnauthorizedRetry = true)
+    }
+
+    fun refreshOnForeground(token: String) {
+        if (pendingSearch != null) return
+        val request = stateHolder.beginForegroundRefresh(token) ?: return
+        if (request.retainedItemCount == 0) onForegroundStateChanged()
+        executeList(token, request, showFeedback = false, allowUnauthorizedRetry = true)
     }
 
     fun loadMore(token: String, showFeedback: Boolean): Boolean {
@@ -162,17 +171,33 @@ internal class ProductsCoordinator(
     ) {
         if (showFeedback) onFeedback(ProductsFeedback.LIST_LOADING)
         executor.execute {
-            runCatching { gateway.loadPage(token, request.query, request.cursor) }
+            runCatching {
+                val first = gateway.loadPage(token, request.query, request.cursor)
+                val count = request.retainedItemCount ?: return@runCatching first
+                refreshLoadedPages(first, count, ProductsContent::items, ProductsContent::nextCursor,
+                    { it.id }, { gateway.loadPage(token, request.query, it) },
+                    { page, items, next -> page.copy(items = items, nextCursor = next) })
+            }
                 .onSuccess { content ->
                     postToMain {
-                        if (stateHolder.acceptListSuccess(request, content) && showFeedback) {
-                            onFeedback(if (content.items.isEmpty()) ProductsFeedback.LIST_EMPTY else ProductsFeedback.LIST_READY)
+                        if (!stateHolder.acceptListSuccess(request, content)) return@postToMain
+                        if (showFeedback) onFeedback(if (content.items.isEmpty()) ProductsFeedback.LIST_EMPTY else ProductsFeedback.LIST_READY)
+                        if (request.retainedItemCount != null) {
+                            refreshExpandedVariants(token)
+                            onForegroundStateChanged()
                         }
                     }
                 }
                 .onFailure { error ->
                     postToMain { handleListFailure(token, request, error, showFeedback, allowUnauthorizedRetry) }
                 }
+        }
+    }
+
+    private fun refreshExpandedVariants(token: String) {
+        stateHolder.state.expandedProductIds.forEach { productId ->
+            val request = stateHolder.beginVariantsLoad(token, productId, retainContent = true) ?: return@forEach
+            executeVariants(token, request, showFeedback = false, allowUnauthorizedRetry = true)
         }
     }
 
@@ -187,8 +212,9 @@ internal class ProductsCoordinator(
             runCatching { gateway.loadVariants(token, request.productId, request.parentThumbnailUrl) }
                 .onSuccess { variants ->
                     postToMain {
-                        if (stateHolder.acceptVariantsSuccess(request, variants) && showFeedback) {
-                            onFeedback(ProductsFeedback.VARIANTS_READY)
+                        if (stateHolder.acceptVariantsSuccess(request, variants)) {
+                            if (showFeedback) onFeedback(ProductsFeedback.VARIANTS_READY)
+                            if (request.retainContent) onForegroundStateChanged()
                         }
                     }
                 }
@@ -254,6 +280,7 @@ internal class ProductsCoordinator(
             is ProductsFailure.Retryable -> stateHolder.acceptListFailure(request, failure.message)
         }
         if (accepted && showFeedback && failure !is ProductsFailure.Unauthorized) onFeedback(ProductsFeedback.LOAD_FAILED)
+        if (accepted && request.retainedItemCount != null && failure !is ProductsFailure.Unauthorized) onForegroundStateChanged()
     }
 
     private fun handleListUnauthorized(
@@ -267,6 +294,7 @@ internal class ProductsCoordinator(
         if (!allowRetry) {
             val accepted = stateHolder.acceptListUnauthorized(request, failure.message)
             if (accepted && showFeedback) onFeedback(ProductsFeedback.LOAD_FAILED)
+            if (accepted && request.retainedItemCount != null) onForegroundStateChanged()
             return accepted
         }
         if (!stateHolder.acceptListUnauthorized(request)) return false
@@ -280,8 +308,9 @@ internal class ProductsCoordinator(
                 executeList(token, retry, showFeedback, allowUnauthorizedRetry = false)
             },
             {
-                if (stateHolder.acceptListSessionUnconfirmed(request, productsSessionUnconfirmedMessage()) && showFeedback) {
-                    onFeedback(ProductsFeedback.LOAD_FAILED)
+                if (stateHolder.acceptListSessionUnconfirmed(request, productsSessionUnconfirmedMessage())) {
+                    if (showFeedback) onFeedback(ProductsFeedback.LOAD_FAILED)
+                    if (request.retainedItemCount != null) onForegroundStateChanged()
                 }
             },
         )
@@ -304,6 +333,7 @@ internal class ProductsCoordinator(
             is ProductsFailure.Retryable -> stateHolder.acceptVariantsFailure(request, DlaFlowUiState.Error(failure.message))
         }
         if (accepted && showFeedback && failure !is ProductsFailure.Unauthorized) onFeedback(ProductsFeedback.LOAD_FAILED)
+        if (accepted && request.retainContent && failure !is ProductsFailure.Unauthorized) onForegroundStateChanged()
     }
 
     private fun handleVariantsUnauthorized(
@@ -317,6 +347,7 @@ internal class ProductsCoordinator(
         if (!allowRetry) {
             val accepted = stateHolder.acceptVariantsUnauthorized(request, failure.message)
             if (accepted && showFeedback) onFeedback(ProductsFeedback.LOAD_FAILED)
+            if (accepted && request.retainContent) onForegroundStateChanged()
             return accepted
         }
         if (!stateHolder.acceptVariantsUnauthorized(request)) return false
@@ -329,8 +360,9 @@ internal class ProductsCoordinator(
                 executeVariants(token, retry, showFeedback, allowUnauthorizedRetry = false)
             },
             {
-                if (stateHolder.acceptVariantsSessionUnconfirmed(request, productsSessionUnconfirmedMessage()) && showFeedback) {
-                    onFeedback(ProductsFeedback.LOAD_FAILED)
+                if (stateHolder.acceptVariantsSessionUnconfirmed(request, productsSessionUnconfirmedMessage())) {
+                    if (showFeedback) onFeedback(ProductsFeedback.LOAD_FAILED)
+                    if (request.retainContent) onForegroundStateChanged()
                 }
             },
         )

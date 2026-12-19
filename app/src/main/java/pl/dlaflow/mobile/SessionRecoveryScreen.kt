@@ -1,36 +1,52 @@
 package pl.dlaflow.mobile
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.dlaflow.mobile.core.designsystem.DlaFlowCard
 import pl.dlaflow.mobile.core.designsystem.DlaFlowComposeColors
-import pl.dlaflow.mobile.core.designsystem.DlaFlowIcon
-import pl.dlaflow.mobile.core.designsystem.DlaFlowInter
-import pl.dlaflow.mobile.core.designsystem.DlaFlowPrimaryButton
-import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusBadge
-import pl.dlaflow.mobile.core.designsystem.DlaFlowStatusStrip
+import pl.dlaflow.mobile.core.designsystem.DlaFlowDimensions
+import pl.dlaflow.mobile.core.designsystem.DlaFlowSecondaryButton
 
 @Composable
 internal fun SessionRecoveryFeatureScreen(
@@ -40,90 +56,164 @@ internal fun SessionRecoveryFeatureScreen(
     onRetry: () -> Unit,
 ) {
     val checking = state == MobileSessionUiState.CHECKING
-    val supportingText = stringResource(
-        if (checking) R.string.mobile_session_recovery_checking
-        else R.string.mobile_session_recovery_offline_description,
-    )
+    val background = colors.material.background
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(background),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Spacer(Modifier.height(18.dp))
-        DlaFlowIcon(
-            icon = Icons.Rounded.PhoneAndroid,
-            color = colors.primary,
-            modifier = Modifier.size(68.dp),
-            contentDescription = stringResource(R.string.mobile_session_recovery_device),
+        val viewportHeight = maxHeight
+        val glow = colors.primaryGlow.copy(alpha = if (colors.dark) 0.17f else 0.25f)
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .heightIn(min = viewportHeight * 0.74f)
+                .background(Brush.verticalGradient(listOf(glow, colors.primarySoft, background))),
         )
+        Column(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = viewportHeight)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                RecoveryOverview(colors, checking)
+            }
+
+            session?.takeIf { it.deviceName.isNotBlank() || it.tenantName.isNotBlank() }?.let {
+                DlaFlowCard(colors, radius = DlaFlowDimensions.panelRadius) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier.size(40.dp).background(colors.primarySoft, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.PhoneAndroid, null, tint = recoveryAccent(colors), modifier = Modifier.size(18.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = stringResource(R.string.mobile_session_recovery_device),
+                                color = colors.textMuted,
+                                fontSize = 11.sp,
+                            )
+                            Text(
+                                text = it.deviceName.ifBlank { it.tenantName },
+                                color = colors.textStrong,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (it.deviceName.isNotBlank() && it.tenantName.isNotBlank()) {
+                                Text(it.tenantName, color = colors.textMuted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            DlaFlowSecondaryButton(
+                colors = colors.copy(primary = recoveryAccent(colors)),
+                icon = Icons.Rounded.Refresh,
+                text = stringResource(R.string.mobile_session_recovery_retry),
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !checking,
+                onClick = onRetry,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecoveryOverview(colors: DlaFlowComposeColors, checking: Boolean) {
+    Column(
+        modifier = Modifier.widthIn(max = 340.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RecoverySignal(colors, checking)
+        if (!checking) {
+            Text(
+                text = stringResource(R.string.mobile_error_offline_title),
+                color = recoveryAccent(colors),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .background(colors.primarySoft, CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
         Text(
             text = stringResource(R.string.mobile_session_recovery_title),
             color = colors.textStrong,
-            fontSize = 23.sp,
-            lineHeight = 29.sp,
-            fontFamily = DlaFlowInter,
-            fontWeight = FontWeight.ExtraBold,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
             textAlign = TextAlign.Center,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = supportingText,
+            text = stringResource(
+                if (checking) R.string.mobile_session_recovery_checking
+                else R.string.mobile_session_recovery_offline_description,
+            ),
             color = colors.textMuted,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-            fontFamily = DlaFlowInter,
-            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
             textAlign = TextAlign.Center,
         )
-        DlaFlowCard(colors, accent = true) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = session?.deviceName?.ifBlank { "Telefon" } ?: "Telefon",
-                        color = colors.textStrong,
-                        fontSize = 16.sp,
-                        fontFamily = DlaFlowInter,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    val tenant = session?.tenantName.orEmpty()
-                    if (tenant.isNotBlank()) {
-                        Text(
-                            text = tenant,
-                            color = colors.textMuted,
-                            fontSize = 12.sp,
-                            fontFamily = DlaFlowInter,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
-                if (checking) {
-                    CircularProgressIndicator(
-                        color = colors.primary,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(26.dp),
-                    )
-                } else {
-                    DlaFlowStatusBadge(colors, stringResource(R.string.mobile_error_offline_title))
-                }
-            }
-        }
-        DlaFlowPrimaryButton(
-            colors = colors,
-            icon = Icons.Rounded.Refresh,
-            text = stringResource(R.string.mobile_session_recovery_retry),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !checking,
-            onClick = onRetry,
+    }
+}
+
+private fun recoveryAccent(colors: DlaFlowComposeColors) = if (colors.dark) colors.primary else colors.primaryDeep
+
+@Composable
+private fun RecoverySignal(colors: DlaFlowComposeColors, checking: Boolean) {
+    val foreground = colors.material.onPrimary
+    val motion = checking && ValueAnimator.areAnimatorsEnabled()
+    val pulse = if (motion) {
+        rememberInfiniteTransition(label = "recovery-signal").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1250, easing = LinearEasing), RepeatMode.Reverse),
+            label = "recovery-ring",
         )
-        if (!checking) {
-            DlaFlowStatusStrip(colors, supportingText)
+    } else {
+        null
+    }
+    Box(Modifier.size(156.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(146.dp)
+                .graphicsLayer {
+                    val phase = pulse?.value ?: 0f
+                    scaleX = 0.92f + phase * 0.13f
+                    scaleY = scaleX
+                    alpha = 0.76f - phase * 0.45f
+                }
+                .border(DlaFlowDimensions.borderWidth, colors.primary.copy(alpha = 0.32f), CircleShape),
+        )
+        Box(Modifier.size(110.dp).border(DlaFlowDimensions.borderWidth, colors.primarySoftBorder, CircleShape))
+        Box(
+            Modifier.size(76.dp).background(
+                Brush.linearGradient(listOf(colors.pairingPreviewDark, colors.primaryDeep)),
+                CircleShape,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (motion) {
+                CircularProgressIndicator(color = foreground, strokeWidth = 2.dp, modifier = Modifier.size(38.dp))
+            }
+            Icon(Icons.Rounded.PhoneAndroid, null, tint = foreground, modifier = Modifier.size(25.dp))
         }
     }
 }

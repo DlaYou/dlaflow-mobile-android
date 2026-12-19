@@ -1,6 +1,7 @@
 package pl.dlaflow.mobile.feature.orders
 
 import android.content.res.Configuration
+import android.graphics.pdf.PdfDocument
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -8,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -616,7 +620,10 @@ class OrdersFeatureScreenTest {
         composeRule.onNodeWithContentDescription("Płatność: Opłacone").assertIsDisplayed()
         composeRule.onNodeWithText("Paczkomat", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Numer przesyłki", substring = true).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(trackingNumber, substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("orders_detail_tracking_number")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasText(trackingNumber))
     }
 
     @Test
@@ -680,6 +687,95 @@ class OrdersFeatureScreenTest {
 
         composeRule.onNodeWithText("Nie znaleziono zamówienia").assertIsDisplayed()
         composeRule.onNodeWithText("Spróbuj ponownie").assertDoesNotExist()
+    }
+
+    @Test
+    fun relatedActionsOpenOrderDataAndRenderPdfPages() {
+        val document = OrderDocument("receipt-id", "receipt", "P/1", "issued", "original", true)
+        val content = ordersContent()
+        val order = content.items.single()
+        val detail = orderDetail(order.status).copy(
+            orderNumber = "00000350",
+            documentsCount = 1,
+            documents = listOf(document),
+            shipments = listOf(OrderShipment("shipment-id", "InPost", true, "Wysłana", "TEST-TRACKING")),
+            messages = listOf(OrderMessage("message-id", "Klient", "Wiadomość testowa", "", "thread-id")),
+        )
+        val listState = OrdersUiState(
+            listState = DlaFlowUiState.Content(content.copy(items = listOf(
+                order.copy(orderNumber = detail.orderNumber, badges = OrdersBadges(1, 1, 1)),
+            ))),
+        )
+        val state = mutableStateOf(listState)
+        val requests = java.util.concurrent.LinkedBlockingQueue<Pair<String, String>>()
+        val pdfBytes = createPreviewPdf()
+        var openedThread: String? = null
+        composeRule.setContent {
+            DlaFlowTheme(dark = true) { colors ->
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OrdersFeatureScreen(
+                        colors = colors,
+                        state = state.value,
+                        thumbnailLoader = DlaFlowThumbnailLoader { _, _ -> null },
+                        documentLoader = OrderDocumentLoader { number, id ->
+                            requests.add(number to id)
+                            pdfBytes
+                        },
+                        leadContent = {},
+                        onAction = { action ->
+                            when (action) {
+                                is OrdersAction.OpenOrder -> state.value = listState.copy(
+                                    route = OrdersRoute.Detail(action.orderNumber),
+                                    detailState = DlaFlowUiState.Content(detail),
+                                )
+                                OrdersAction.CloseDetail -> state.value = listState
+                                else -> Unit
+                            }
+                        },
+                        onOpenMessages = { openedThread = it },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Dokumenty 1").performScrollTo().performClick()
+        composeRule.onNodeWithText("P/1").assertIsDisplayed()
+        composeRule.onNodeWithText("Otwórz PDF").performClick()
+        val previewPage = hasContentDescription("Paragon") and hasAnyAncestor(hasTestTag("orders_document_preview"))
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodes(previewPage).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(previewPage).assertIsDisplayed()
+        composeRule.onNodeWithText("Strona 1 z 2").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Następna strona").performClick()
+        composeRule.onNodeWithText("Strona 2 z 2").assertIsDisplayed()
+        assertEquals("00000350" to "receipt-id", requests.poll())
+        composeRule.onNodeWithContentDescription("Zamknij").performClick()
+        composeRule.onNodeWithText("P/1").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Zamknij").performClick()
+
+        composeRule.onNodeWithText("Przesyłki 1").performScrollTo().performClick()
+        composeRule.onNode(hasText("TEST-TRACKING") and hasAnyAncestor(hasTestTag("orders_related_dialog"))).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Zamknij").performClick()
+        composeRule.onNodeWithText("Wiadomości 1").performScrollTo().performClick()
+        composeRule.onNode(hasContentDescription("Zobacz całą rozmowę") and hasAnyAncestor(hasTestTag("orders_related_dialog"))).performClick()
+        composeRule.runOnIdle { assertEquals("thread-id", openedThread) }
+    }
+
+    private fun createPreviewPdf(): ByteArray {
+        val output = ByteArrayOutputStream()
+        val pdf = PdfDocument()
+        try {
+            for (number in 1..2) {
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(200, 300, number).create())
+                page.canvas.drawColor(android.graphics.Color.WHITE)
+                pdf.finishPage(page)
+            }
+            pdf.writeTo(output)
+            return output.toByteArray()
+        } finally {
+            pdf.close()
+        }
     }
 
     private fun setOrders(

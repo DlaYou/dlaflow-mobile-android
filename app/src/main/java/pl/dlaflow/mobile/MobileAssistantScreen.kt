@@ -2,12 +2,17 @@ package pl.dlaflow.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -35,6 +41,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,7 +68,6 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QuestionMark
@@ -94,9 +100,12 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,6 +123,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -174,6 +184,7 @@ import pl.dlaflow.mobile.feature.dashboard.DashboardReportsScreen
 import pl.dlaflow.mobile.feature.dashboard.DashboardNotification
 import pl.dlaflow.mobile.feature.dashboard.DashboardUiState
 import pl.dlaflow.mobile.feature.dashboard.contentOrNull
+import pl.dlaflow.mobile.feature.orders.OrderDocumentLoader
 import pl.dlaflow.mobile.feature.orders.OrdersAction
 import pl.dlaflow.mobile.feature.orders.OrdersFeatureScreen
 import pl.dlaflow.mobile.feature.orders.OrdersPackageScannerStrip
@@ -380,9 +391,27 @@ internal fun MobileAssistantScreen(
     }
     val assistantVisible = route is MobileRoute.Assistant && session != null
     val backAction = mobileAssistantBackAction(route)
+    val isRefreshing = when {
+        mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> mobileNotificationsLoading
+        mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> dashboardState.isRefreshing
+        mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> photoTasksRefreshing
+        selectedTab == MobileAssistantTab.DASHBOARD -> dashboardState.isRefreshing
+        selectedTab == MobileAssistantTab.MESSAGES ->
+            messagesState.isRefreshing || messagesState.isLoadingMore || messagesState.isRefreshingThread
+        selectedTab == MobileAssistantTab.ORDERS -> ordersState.isRefreshing
+        selectedTab == MobileAssistantTab.PRODUCTS -> mobileProductsLoading
+        else -> false
+    }
+    val conversationVisible = selectedTab == MobileAssistantTab.MESSAGES &&
+        mobileOverlayScreen == MobileAssistantOverlayScreen.NONE &&
+        messagesState.route is MessagesRoute.Detail
+    val conversationScrollState = key(messagesState.route) { rememberScrollState() }
+    val atConversationTop by remember(conversationScrollState) {
+        derivedStateOf { conversationScrollState.value == 0 }
+    }
 
     DlaFlowTheme(dark = dark) { colors ->
-        val screenBackground = if (assistantVisible) {
+        val screenBackground = if (assistantVisible || route is MobileRoute.Recovery) {
             colors.material.background
         } else {
             colors.appBg
@@ -405,17 +434,40 @@ internal fun MobileAssistantScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (assistantVisible) {
-                    Column(modifier = Modifier.fillMaxWidth().background(screenBackground)) {
-                        if (selectedTab == MobileAssistantTab.MESSAGES && messagesState.detailContentOrNull() != null && !messagesState.isRefreshingThread) {
-                            MessageReplyComposer(colors, messagesState, onMessagesAction, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    val keyboardVisible = conversationVisible && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                    val showNavigation = !conversationVisible || (atConversationTop && !keyboardVisible)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (showNavigation) colors.surface else screenBackground)
+                            .navigationBarsPadding()
+                            .then(if (conversationVisible) Modifier.imePadding() else Modifier),
+                    ) {
+                        if (conversationVisible && messagesState.detailContentOrNull() != null) {
+                            MessageReplyComposer(
+                                colors = colors,
+                                state = messagesState,
+                                onAction = onMessagesAction,
+                                modifier = Modifier
+                                    .background(screenBackground)
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
                         }
-                    BottomNavigation(
-                        colors = colors,
-                        selectedTab = selectedTab,
-                        dashboard = dashboard,
-                        messagesUnreadCount = messagesState.listContentOrNull()?.unreadCount ?: dashboard?.kpis?.messages ?: 0,
-                        onSelectTab = onSelectTab,
-                    )
+                        AnimatedVisibility(
+                            visible = showNavigation,
+                            enter = slideInVertically(tween(180, easing = chromeEasing)) { it } +
+                                expandVertically(tween(180, easing = chromeEasing)),
+                            exit = slideOutVertically(tween(150, easing = chromeEasing)) { it } +
+                                shrinkVertically(tween(150, easing = chromeEasing)),
+                        ) {
+                            BottomNavigation(
+                                colors = colors,
+                                selectedTab = selectedTab,
+                                dashboard = dashboard,
+                                messagesUnreadCount = messagesState.listContentOrNull()?.unreadCount ?: dashboard?.kpis?.messages ?: 0,
+                                onSelectTab = onSelectTab,
+                            )
+                        }
                     }
                 }
             },
@@ -473,9 +525,12 @@ internal fun MobileAssistantScreen(
                             mobileNotificationsLoading = mobileNotificationsLoading,
                             mobileNotificationFilter = mobileNotificationFilter,
                             messagesState = messagesState,
+                            conversationVisible = conversationVisible,
+                            conversationScrollState = conversationScrollState,
                             settingsState = settingsState,
                             settingsContent = settingsContent,
                             ordersState = ordersState,
+                            isRefreshing = isRefreshing,
                             onSettingsAction = onSettingsAction,
                             onDashboardAction = onDashboardAction,
                             onRefreshCurrentTab = onRefreshCurrentTab,
@@ -501,20 +556,11 @@ internal fun MobileAssistantScreen(
             if (assistantVisible) {
                 RefreshPopupOverlay(
                     colors = colors,
-                    visible = shouldShowRefreshOverlay(
-                        selectedTab = selectedTab,
-                        overlayScreen = mobileOverlayScreen,
-                        dashboardState = dashboardState,
-                        ordersState = ordersState,
-                        messagesState = messagesState,
-                        mobileProductsLoading = mobileProductsLoading,
-                        mobileNotificationsLoading = mobileNotificationsLoading,
-                    ),
+                    visible = isRefreshing,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
                         .zIndex(10f),
                 )
             }
@@ -535,24 +581,7 @@ internal fun MobileAssistantScreen(
     }
 }
 
-private fun shouldShowRefreshOverlay(
-    selectedTab: MobileAssistantTab,
-    overlayScreen: MobileAssistantOverlayScreen,
-    dashboardState: DashboardUiState,
-    ordersState: OrdersUiState,
-    messagesState: MessagesUiState,
-    mobileProductsLoading: Boolean,
-    mobileNotificationsLoading: Boolean,
-): Boolean = when (selectedTab) {
-    MobileAssistantTab.DASHBOARD,
-    MobileAssistantTab.MORE,
-    -> dashboardState.isRefreshing
-    MobileAssistantTab.MESSAGES -> messagesState.isRefreshing || messagesState.isLoadingMore
-    MobileAssistantTab.ORDERS -> ordersState.isRefreshing
-    MobileAssistantTab.PRODUCTS -> mobileProductsLoading
-}.let { tabRefreshing ->
-    if (overlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS) mobileNotificationsLoading else tabRefreshing
-}
+private val chromeEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
 @Composable
 private fun RefreshPopupOverlay(
@@ -563,60 +592,43 @@ private fun RefreshPopupOverlay(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
+        enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 3 }),
+        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 3 }),
     ) {
         Surface(
+            modifier = Modifier.widthIn(max = 320.dp),
             color = colors.surface,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, colors.primarySoftBorder),
-            shadowElevation = 3.dp,
+            shape = RoundedCornerShape(DlaFlowDimensions.panelRadius),
+            border = BorderStroke(DlaFlowDimensions.borderWidth, colors.borderSubtle),
+            shadowElevation = 2.dp,
         ) {
             Row(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(DlaFlowDimensions.inlineGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
                         .background(colors.primarySoft),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(17.dp),
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        color = colors.primary,
+                        strokeWidth = 2.dp,
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.dashboard_refreshing_title),
-                        color = colors.textStrong,
-                        fontFamily = DlaFlowInter,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(R.string.dashboard_refreshing_description),
-                        color = colors.textMuted,
-                        fontFamily = DlaFlowInter,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = colors.primary,
-                    strokeWidth = 2.dp,
+                Text(
+                    text = stringResource(R.string.dashboard_refreshing_title),
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = colors.textStrong,
+                    fontFamily = DlaFlowInter,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.sp,
                 )
             }
         }
@@ -650,9 +662,12 @@ private fun AssistantContent(
     mobileNotificationsLoading: Boolean,
     mobileNotificationFilter: MobileNotificationFilter,
     messagesState: MessagesUiState,
+    conversationVisible: Boolean,
+    conversationScrollState: ScrollState,
     settingsState: SettingsUiState,
     settingsContent: SettingsContent,
     ordersState: OrdersUiState,
+    isRefreshing: Boolean,
     onSettingsAction: (SettingsAction) -> Unit,
     onDashboardAction: (DashboardAction) -> Unit,
     onOrdersAction: (OrdersAction) -> Unit,
@@ -689,28 +704,39 @@ private fun AssistantContent(
             imageLoader.load(url, targetMaxDimension)?.asImageBitmap()
         }
     }
+    val documentLoader = remember(mobileMediaClient, session.token) {
+        OrderDocumentLoader { orderNumber, documentId ->
+            mobileMediaClient.getOrderDocumentPdf(session.token, orderNumber, documentId)
+        }
+    }
     val contentScrollState = rememberScrollState()
     val overlayScrollState = rememberScrollState()
+    val activeScrollState = when {
+        mobileOverlayScreen != MobileAssistantOverlayScreen.NONE -> overlayScrollState
+        conversationVisible -> conversationScrollState
+        else -> contentScrollState
+    }
     LaunchedEffect(mobileOverlayScreen) {
         if (mobileOverlayScreen != MobileAssistantOverlayScreen.NONE) overlayScrollState.scrollTo(0)
     }
     val latestMessagesState = rememberUpdatedState(messagesState)
     val latestMessagesAction = rememberUpdatedState(onMessagesAction)
-    LaunchedEffect(selectedTab, mobileOverlayScreen) {
+    LaunchedEffect(selectedTab, mobileOverlayScreen, activeScrollState) {
         if (selectedTab == MobileAssistantTab.MESSAGES && mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) {
             while (true) {
                 delay(15_000L)
                 // Defer structural changes until the operator finishes reading/scrolling the list.
-                if (!contentScrollState.isScrollInProgress && (latestMessagesState.value.route is MessagesRoute.Detail || contentScrollState.value == 0)) {
+                if (!activeScrollState.isScrollInProgress && (latestMessagesState.value.route is MessagesRoute.Detail || activeScrollState.value == 0)) {
                     latestMessagesAction.value(MessagesAction.SyncVisible)
                 }
             }
         }
     }
-    LaunchedEffect(selectedTab, messagesState.route) {
+    LaunchedEffect(conversationVisible, conversationScrollState) {
+        if (!conversationVisible) return@LaunchedEffect
         var scrolledAwayFromTop = false
         var scrollWasInProgress = false
-        snapshotFlow { contentScrollState.value to contentScrollState.isScrollInProgress }.collect { (offset, isScrolling) ->
+        snapshotFlow { conversationScrollState.value to conversationScrollState.isScrollInProgress }.collect { (offset, isScrolling) ->
             if (isScrolling) {
                 scrollWasInProgress = true
                 if (offset > 0) {
@@ -752,46 +778,54 @@ private fun AssistantContent(
         imageLoader.prefetch(urls)
     }
 
-    val isRefreshing = when {
-        mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS -> mobileNotificationsLoading
-        mobileOverlayScreen == MobileAssistantOverlayScreen.REPORTS -> dashboardState.isRefreshing
-        mobileOverlayScreen == MobileAssistantOverlayScreen.PHOTO_TASKS -> photoTasksRefreshing
-        selectedTab == MobileAssistantTab.DASHBOARD -> dashboardState.isRefreshing
-        selectedTab == MobileAssistantTab.MESSAGES -> messagesState.isRefreshing || messagesState.isLoadingMore
-        selectedTab == MobileAssistantTab.ORDERS -> ordersState.isRefreshing
-        selectedTab == MobileAssistantTab.PRODUCTS -> mobileProductsLoading
-        else -> false
-    }
+    val pullToRefreshState = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefreshCurrentTab,
-        state = rememberPullToRefreshState(),
+        state = pullToRefreshState,
         modifier = Modifier.fillMaxSize(),
+        indicator = {
+            AnimatedVisibility(
+                visible = !isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(tween(125, easing = chromeEasing)),
+                exit = fadeOut(tween(125, easing = chromeEasing)),
+            ) {
+                PullToRefreshDefaults.Indicator(
+                    state = pullToRefreshState,
+                    isRefreshing = false,
+                    containerColor = colors.surface,
+                    color = colors.primary,
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(if (mobileOverlayScreen == MobileAssistantOverlayScreen.NONE) contentScrollState else overlayScrollState)
-                .padding(start = 20.dp, top = 0.dp, end = 20.dp, bottom = 10.dp),
+                .verticalScroll(activeScrollState)
+                .padding(start = 20.dp, top = if (conversationVisible) 12.dp else 0.dp, end = 20.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppHeader(
-                colors = colors,
-                status = "Połączono",
-                unreadCount = dashboard?.notificationSummary?.unreadCount ?: 0,
-                unreadAttentionCount = dashboard?.notificationSummary?.unreadAttentionCount ?: 0,
-                onScanPackage = if (shouldShowPackageScannerHeaderAction(selectedTab, mobileOverlayScreen)) {
-                    { onDashboardAction(DashboardAction.ScanPackage) }
-                } else {
-                    null
-                },
-                photoTaskCount = photoTasks.size,
-                onOpenPhotoTasks = onOpenPhotoTasks.takeIf {
-                    selectedTab == MobileAssistantTab.PRODUCTS &&
-                        mobileOverlayScreen == MobileAssistantOverlayScreen.NONE
-                },
-                onOpenNotifications = { onDashboardAction(DashboardAction.OpenNotifications) },
-            )
+            if (!conversationVisible) {
+                AppHeader(
+                    colors = colors,
+                    status = "Połączono",
+                    unreadCount = dashboard?.notificationSummary?.unreadCount ?: 0,
+                    unreadAttentionCount = dashboard?.notificationSummary?.unreadAttentionCount ?: 0,
+                    onScanPackage = if (shouldShowPackageScannerHeaderAction(selectedTab, mobileOverlayScreen)) {
+                        { onDashboardAction(DashboardAction.ScanPackage) }
+                    } else {
+                        null
+                    },
+                    photoTaskCount = photoTasks.size,
+                    onOpenPhotoTasks = onOpenPhotoTasks.takeIf {
+                        selectedTab == MobileAssistantTab.PRODUCTS &&
+                            mobileOverlayScreen == MobileAssistantOverlayScreen.NONE
+                    },
+                    onOpenNotifications = { onDashboardAction(DashboardAction.OpenNotifications) },
+                )
+            }
             if (mobileOverlayScreen == MobileAssistantOverlayScreen.NOTIFICATIONS) {
                 NotificationsScreen(
                     colors = colors,
@@ -824,6 +858,7 @@ private fun AssistantContent(
                         colors = colors,
                         state = ordersState,
                         thumbnailLoader = thumbnailLoader,
+                        documentLoader = documentLoader,
                         leadContent = {
                             OrdersPackageScannerStrip(
                                 colors = colors,
@@ -1792,134 +1827,6 @@ private fun NotificationPreviewSkeleton(colors: DlaFlowComposeColors) {
 }
 
 @Composable
-private fun MobileAppUpdateDialog(
-    colors: DlaFlowComposeColors,
-    update: MobileAppUpdate,
-    blocking: Boolean,
-    dismissalsRemaining: Int,
-    downloading: Boolean,
-    downloadProgress: Int,
-    error: String,
-    onInstall: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(onDismissRequest = { if (!blocking && !downloading) onDismiss() }) {
-        Surface(
-            color = colors.surface,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, colors.primarySoftBorder),
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    DlaFlowIcon(Icons.Rounded.PhoneAndroid, colors.primary, modifier = Modifier.size(44.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            if (blocking) "Wymagana aktualizacja" else "Dostępna aktualizacja",
-                            color = colors.textStrong,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            lineHeight = 22.sp,
-                        )
-                        Text(
-                            "Wersja ${update.latestVersionName} · ${formatMobileUpdateBytes(update.sizeBytes)}",
-                            color = colors.textMuted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-                Text(update.releaseTitle, color = colors.textStrong, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    update.releaseNotes.take(3).forEach { note ->
-                        Row(verticalAlignment = Alignment.Top) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.primary),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(note, color = colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
-                        }
-                    }
-                }
-                Text(
-                    text = when {
-                        blocking -> "Ta wersja jest potrzebna do dalszej pracy w aplikacji."
-                        dismissalsRemaining == 1 -> "Możesz odłożyć aktualizację jeszcze 1 raz."
-                        else -> "Możesz odłożyć aktualizację jeszcze $dismissalsRemaining razy."
-                    },
-                    color = if (blocking) colors.warning else colors.textMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 16.sp,
-                )
-                if (downloading) {
-                    MobileUpdateProgress(colors, downloadProgress)
-                }
-                if (error.isNotBlank()) {
-                    Text(error, color = colors.danger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!blocking) {
-                        DlaFlowSecondaryButton(
-                            colors = colors,
-                            icon = Icons.Rounded.Close,
-                            text = "Później",
-                            modifier = Modifier.weight(1f),
-                            onClick = onDismiss,
-                        )
-                    }
-                    DlaFlowPrimaryButton(
-                        colors = colors,
-                        icon = Icons.Rounded.Refresh,
-                        text = if (downloading) "Pobieram" else "Zaktualizuj",
-                        modifier = Modifier.weight(1f),
-                        onClick = onInstall,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MobileUpdateProgress(colors: DlaFlowComposeColors, progress: Int) {
-    val bounded = progress.coerceIn(0, 100)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Pobieranie $bounded%", color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(7.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(colors.borderSubtle),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(bounded / 100f)
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(colors.primary),
-            )
-        }
-    }
-}
-
-private fun formatMobileUpdateBytes(bytes: Int): String {
-    return if (bytes >= 1024 * 1024) {
-        String.format(Locale.US, "%.1f MB", bytes.toDouble() / 1024.0 / 1024.0)
-    } else {
-        "${(bytes / 1024).coerceAtLeast(1)} KB"
-    }
-}
-
-@Composable
 internal fun AppHeader(
     colors: DlaFlowComposeColors,
     status: String,
@@ -2216,7 +2123,6 @@ private fun BottomNavigation(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,

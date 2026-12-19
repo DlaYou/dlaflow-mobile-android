@@ -57,12 +57,20 @@ internal class ProductsStateHolder {
         return request
     }
 
-    fun beginListRefresh(sessionKey: String): ProductsListRequest {
+    fun beginForegroundRefresh(sessionKey: String): ProductsListRequest? {
+        if (state.activeListRequestId != null || pendingListUnauthorizedRequestId != null ||
+            activeQuickEditSession != null || pendingQuickEditUnauthorizedRequestId != null
+        ) return null
+        return beginListRefresh(sessionKey, preserveLoadedRange = true)
+    }
+
+    fun beginListRefresh(sessionKey: String, preserveLoadedRange: Boolean = false): ProductsListRequest {
         val content = state.listContentOrNull()
         val request = newListRequest(sessionKey, state.query, null, ProductsListLoadMode.REFRESH)
+            .copy(retainedItemCount = if (preserveLoadedRange) content?.items.orEmpty().size else null)
         state = state.copy(
             listState = content?.let { DlaFlowUiState.Content(it) } ?: DlaFlowUiState.Loading,
-            isRefreshing = content != null,
+            isRefreshing = content != null && !preserveLoadedRange,
             isLoadingMore = false,
             activeListRequestId = request.requestId,
             transientMessage = null,
@@ -94,6 +102,7 @@ internal class ProductsStateHolder {
             inFlightCursors -= it
             consumedCursors += it
         }
+        if (request.retainedItemCount != null) consumedCursors.clear()
         val validProductIds = accepted.items.mapTo(mutableSetOf()) { it.id }
         pruneProductChildren(validProductIds)
         finishList(if (accepted.items.isEmpty()) DlaFlowUiState.Empty else DlaFlowUiState.Content(accepted))
@@ -152,9 +161,10 @@ internal class ProductsStateHolder {
         if (pendingListUnauthorizedRequestId != request.requestId) return null
         pendingListUnauthorizedRequestId = null
         val retry = newListRequest(request.sessionKey, request.query, request.cursor, request.mode)
+            .copy(retainedItemCount = request.retainedItemCount)
         state = state.copy(
             activeListRequestId = retry.requestId,
-            isRefreshing = request.mode == ProductsListLoadMode.REFRESH && state.listContentOrNull() != null,
+            isRefreshing = request.mode == ProductsListLoadMode.REFRESH && request.retainedItemCount == null && state.listContentOrNull() != null,
             isLoadingMore = request.mode == ProductsListLoadMode.LOAD_MORE,
             transientMessage = null,
         )
@@ -173,15 +183,18 @@ internal class ProductsStateHolder {
         return true
     }
 
-    fun beginVariantsLoad(sessionKey: String, productId: String): ProductsVariantsRequest? {
+    fun beginVariantsLoad(sessionKey: String, productId: String, retainContent: Boolean = false): ProductsVariantsRequest? {
         val safeId = productId.trim()
         val product = state.listContentOrNull()?.items?.firstOrNull { it.id == safeId } ?: return null
         if (safeId.isBlank() || product.variantCount <= 0 || activeVariantSessions.containsKey(safeId)) return null
-        val request = ProductsVariantsRequest(++nextVariantsRequestId, sessionKey, safeId, product.thumbnailUrl)
+        if (retainContent && (activeQuickEditSession != null || pendingQuickEditUnauthorizedRequestId != null ||
+                pendingVariantUnauthorizedRequestIds.containsKey(safeId))) return null
+        val request = ProductsVariantsRequest(++nextVariantsRequestId, sessionKey, safeId, product.thumbnailUrl, retainContent)
+        val retained = state.variants[safeId].takeIf { retainContent && it is DlaFlowUiState.Content }
         activeVariantSessions[safeId] = request.requestId to sessionKey
         pendingVariantUnauthorizedRequestIds -= safeId
         state = state.copy(
-            variants = state.variants + (safeId to DlaFlowUiState.Loading),
+            variants = state.variants + (safeId to (retained ?: DlaFlowUiState.Loading)),
             expandedProductIds = state.expandedProductIds + safeId,
             transientMessage = null,
         )
@@ -207,7 +220,10 @@ internal class ProductsStateHolder {
 
     fun acceptVariantsFailure(request: ProductsVariantsRequest, stateValue: DlaFlowUiState<List<ProductVariant>>): Boolean {
         if (!matches(request)) return false
-        finishVariants(request.productId, stateValue)
+        val retained = state.variants[request.productId].takeIf {
+            request.retainContent && it is DlaFlowUiState.Content && stateValue != DlaFlowUiState.NoAccess
+        }
+        finishVariants(request.productId, retained ?: stateValue)
         return true
     }
 
@@ -228,7 +244,9 @@ internal class ProductsStateHolder {
         pendingVariantUnauthorizedRequestIds -= request.productId
         val retry = request.copy(requestId = ++nextVariantsRequestId)
         activeVariantSessions[request.productId] = retry.requestId to retry.sessionKey
-        state = state.copy(variants = state.variants + (request.productId to DlaFlowUiState.Loading))
+        if (!request.retainContent) {
+            state = state.copy(variants = state.variants + (request.productId to DlaFlowUiState.Loading))
+        }
         return retry
     }
 

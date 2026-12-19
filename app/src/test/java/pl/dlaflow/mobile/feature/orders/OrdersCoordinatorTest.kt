@@ -14,6 +14,51 @@ import pl.dlaflow.mobile.core.state.DlaFlowUiState
 
 class OrdersCoordinatorTest {
     @Test
+    fun `returning refreshes loaded order pages and keeps the detail visible`() {
+        val query = OrdersQuery(search = "350")
+        var refreshed = false
+        val offsets = mutableListOf<Int>()
+        val harness = OrdersCoordinatorHarness(
+            pageForOffset = { actualQuery, offset ->
+                assertEquals(query, actualQuery)
+                offsets += offset
+                val row = coordinatorOrder("order-$offset", "ORD-${350 + offset}")
+                    .copy(customer = if (refreshed) "Zaktualizowane zamówienie" else "Poprzednie zamówienie")
+                ordersPage(row, nextOffset = if (offset == 0) 1 else null)
+            },
+            detailForOrder = {
+                orderDetailDto().toOrderDetailContent().copy(status = if (refreshed) "Dostarczono" else "Wysłano")
+            },
+        )
+        harness.coordinator.resetList("session-a", query, showFeedback = false)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+        harness.coordinator.loadMore("session-a", showFeedback = false)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+        harness.coordinator.loadDetail("session-a", "ORD-350", showFeedback = false)
+        harness.executor.runNext()
+        harness.mainQueue.runAll()
+        refreshed = true
+
+        harness.coordinator.refreshOnForeground("session-a")
+        harness.coordinator.refreshOnForeground("session-a")
+        assertEquals(2, harness.executor.size)
+        assertFalse(harness.holder.state.isRefreshing)
+        assertEquals("Wysłano", harness.holder.state.detailContentOrNull()?.status)
+        assertEquals(2, harness.holder.state.listContentOrNull()?.items?.size)
+        repeat(2) {
+            harness.executor.runNext()
+            harness.mainQueue.runAll()
+        }
+
+        assertEquals(listOf(0, 1, 0, 1), offsets)
+        assertEquals(OrdersRoute.Detail("ORD-350"), harness.holder.state.route)
+        assertEquals("Dostarczono", harness.holder.state.detailContentOrNull()?.status)
+        assertTrue(harness.holder.state.listContentOrNull()!!.items.all { it.customer == "Zaktualizowane zamówienie" })
+    }
+
+    @Test
     fun `moving an order closes its detail and refreshes the current list once`() {
         var inTrash = false
         val harness = OrdersCoordinatorHarness(
@@ -312,6 +357,7 @@ private class OrdersCoordinatorHarness(
     pageForQuery: (OrdersQuery) -> OrdersListContent = { ordersPage(coordinatorOrder()) },
     detailForOrder: (String) -> OrderDetailContent = { orderDetailDto().toOrderDetailContent() },
     changeFolder: (String, Boolean) -> Unit = { _, _ -> error("Unexpected folder change") },
+    pageForOffset: (OrdersQuery, Int) -> OrdersListContent = { query, _ -> pageForQuery(query) },
 ) {
     val holder = OrdersStateHolder()
     val executor = OrdersQueuedExecutor()
@@ -322,7 +368,7 @@ private class OrdersCoordinatorHarness(
         stateHolder = holder,
         gateway = object : OrdersGateway {
             override fun loadPage(token: String, query: OrdersQuery, offset: Int): OrdersListContent {
-                return pageForQuery(query)
+                return pageForOffset(query, offset)
             }
 
             override fun loadDetail(token: String, orderNumber: String): OrderDetailContent =
