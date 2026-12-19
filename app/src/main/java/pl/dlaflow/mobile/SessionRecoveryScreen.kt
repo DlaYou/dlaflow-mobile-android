@@ -1,6 +1,7 @@
 package pl.dlaflow.mobile
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,8 +32,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -63,14 +67,13 @@ internal fun SessionRecoveryFeatureScreen(
         contentAlignment = Alignment.TopCenter,
     ) {
         val viewportHeight = maxHeight
-        val glow = colors.primaryGlow.copy(alpha = if (colors.dark) 0.17f else 0.25f)
-        Box(
-            Modifier
+        RecoveryBackground(
+            colors = colors,
+            modifier = Modifier
                 .align(Alignment.TopCenter)
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .heightIn(min = viewportHeight * 0.74f)
-                .background(Brush.verticalGradient(listOf(glow, colors.primarySoft, background))),
+                .height(viewportHeight * 0.74f),
         )
         Column(
             modifier = Modifier
@@ -130,6 +133,43 @@ internal fun SessionRecoveryFeatureScreen(
                 onClick = onRetry,
             )
         }
+    }
+}
+
+@Composable
+private fun RecoveryBackground(colors: DlaFlowComposeColors, modifier: Modifier) {
+    val phase = if (ValueAnimator.areAnimatorsEnabled()) {
+        rememberInfiniteTransition(label = "recovery-background").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5_000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "recovery-glow-position",
+        )
+    } else {
+        null
+    }
+    val backdrop = remember(colors) {
+        val tint = colors.primaryGlow.copy(alpha = if (colors.dark) 0.16f else 0.20f)
+        Brush.verticalGradient(listOf(tint, colors.primarySoft, colors.material.background))
+    }
+    val glow = remember(colors) {
+        val tint = colors.primaryGlow.copy(alpha = if (colors.dark) 0.36f else 0.42f)
+        Brush.radialGradient(listOf(tint, tint.copy(alpha = 0f)))
+    }
+
+    Box(modifier.clipToBounds().background(backdrop)) {
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer {
+                    val position = phase?.value ?: 0.5f
+                    translationX = size.width * (position - 0.5f) * 0.62f
+                    translationY = size.height * (-0.32f + position * 0.24f)
+                }
+                .background(glow),
+        )
     }
 }
 
