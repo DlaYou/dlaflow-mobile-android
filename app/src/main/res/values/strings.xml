@@ -346,6 +346,14 @@
     <string name="settings_caller_id_preview_order">%1$s · #%2$s · %3$s</string>
     <string name="settings_caller_id_preview_empty">Brak zamówienia dla %1$s.</string>
     <string name="settings_caller_id_show">Pokaż kartę połączenia</string>
+    <string name="app_update_available_title">Dostępna aktualizacja</string>
+    <string name="app_update_required_title">Wymagana aktualizacja</string>
+    <string name="app_update_version">Wersja %1$s · %2$s</string>
+    <string name="app_update_required_description">Ta wersja jest potrzebna do dalszej pracy w aplikacji.</string>
+    <string name="app_update_one_deferral">Możesz odłożyć aktualizację jeszcze 1 raz.</string>
+    <string name="app_update_deferrals">Możesz odłożyć aktualizację jeszcze %1$d razy.</string>
+    <string name="app_update_later">Później</string>
+    <string name="app_update_retry">Spróbuj ponownie</string>
     <string name="settings_update_available">Dostępna wersja %1$s · %2$s</string>
     <string name="settings_update_progress">Pobieranie: %1$d%%</string>
     <string name="settings_update_downloading">Pobieranie…</string>
